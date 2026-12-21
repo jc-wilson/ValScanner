@@ -1,0 +1,138 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+Item {
+    id: page
+    property string selectedPuuid: ""
+    signal flagRequested(string puuid, string name)
+
+    readonly property var selectedPlayer: {
+        if (!selectedPuuid) return null
+        var all = backend.allyPlayers.concat(backend.enemyPlayers)
+        for (var i = 0; i < all.length; ++i)
+            if (all[i].puuid === selectedPuuid) return all[i]
+        return null
+    }
+    readonly property bool hasPlayers: backend.allyPlayers.length + backend.enemyPlayers.length > 0
+
+    function openDodge() { dodgeConfirm.open() }
+    function closeDodge() { dodgeConfirm.close() }
+    Keys.onEscapePressed: selectedPuuid = ""
+
+    RowLayout {
+        anchors.fill: parent
+        anchors.margins: 20
+        spacing: 16
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 16
+
+            // Header: page title, map and actions.
+            Card {
+                Layout.fillWidth: true
+                implicitHeight: 96
+                clip: true
+                Image {
+                    id: mapBanner
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.margins: 1
+                    width: visible ? 230 : 0
+                    visible: backend.mapImage !== ""
+                    source: backend.mapImage
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    Rectangle {
+                        anchors.fill: parent
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0.55; color: "transparent" }
+                            GradientStop { position: 1.0; color: Theme.card }
+                        }
+                    }
+                }
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: mapBanner.visible ? mapBanner.width + 4 : 20
+                    anchors.rightMargin: 16
+                    spacing: 10
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
+                        Text {
+                            text: backend.mapName || (page.hasPlayers ? "Live Match" : "Waiting for a match")
+                            color: Theme.text
+                            font.pixelSize: Theme.fontTitle
+                            font.weight: Font.Bold
+                        }
+                        Text {
+                            text: [backend.gameMode, backend.server].filter(function (s) { return s }).join("  ·  ") || "Enter agent select and ValScanner fills this in automatically."
+                            color: Theme.textDim
+                            font.pixelSize: Theme.fontBody
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                    }
+                    AppButton { iconName: "chevrons-down"; text: "Load 5 more games"; busy: backend.loadingMore; enabled: page.hasPlayers && !backend.loadingMore; onClicked: backend.loadMoreGames() }
+                    AppButton { iconName: "exit"; text: "Dodge"; kind: "danger"; busy: backend.dodging; onClicked: dodgeConfirm.open() }
+                    AppButton { iconName: "refresh"; text: "Refresh"; kind: "primary"; busy: backend.refreshing; enabled: !backend.refreshing; onClicked: backend.refresh() }
+                }
+            }
+
+            Flickable {
+                id: listFlick
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                contentHeight: teams.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                ColumnLayout {
+                    id: teams
+                    width: listFlick.width
+                    spacing: 22
+                    TeamTable {
+                        Layout.fillWidth: true
+                        title: backend.allyTitle
+                        accentColour: Theme.accent
+                        players: backend.allyPlayers
+                        selectedPuuid: page.selectedPuuid
+                        onPlayerClicked: (puuid) => page.selectedPuuid = (page.selectedPuuid === puuid ? "" : puuid)
+                    }
+                    TeamTable {
+                        Layout.fillWidth: true
+                        title: backend.enemyTitle
+                        accentColour: Theme.danger
+                        players: backend.enemyPlayers
+                        selectedPuuid: page.selectedPuuid
+                        onPlayerClicked: (puuid) => page.selectedPuuid = (page.selectedPuuid === puuid ? "" : puuid)
+                    }
+                }
+            }
+        }
+
+        PlayerDetail {
+            Layout.fillHeight: true
+            Layout.preferredWidth: page.selectedPlayer ? 400 : 0
+            visible: Layout.preferredWidth > 1
+            player: page.selectedPlayer
+            onCloseRequested: page.selectedPuuid = ""
+            onFlagRequested: (puuid, name) => page.flagRequested(puuid, name)
+            Behavior on Layout.preferredWidth { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        }
+    }
+
+    ConfirmDialog {
+        id: dodgeConfirm
+        title: "Dodge this match?"
+        message: "This leaves agent select. Valorant applies its normal dodge penalty."
+        confirmText: "Dodge"
+        danger: true
+        onConfirmed: backend.dodge()
+    }
+}

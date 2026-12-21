@@ -1,0 +1,180 @@
+"""ValScanner with the new Qt Quick UI.
+
+    python main_quick.py              normal start
+    python main_quick.py --demo       mock data, never touches Riot Client
+    python main_quick.py --capture    save real matches to dev/demo_match.json
+    python main_quick.py --demo --shots dev/shots
+                                      save screenshots of every page and quit
+"""
+import argparse
+import asyncio
+import os
+import sys
+
+if __package__ in (None, ""):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import qasync
+from PySide6.QtCore import Q_ARG, QMetaObject, QUrl
+from PySide6.QtGui import QFontDatabase, QFont, QGuiApplication, QIcon
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
+from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtQuickControls2 import QQuickStyle
+
+from backend.controller import AppController
+from backend.icons import IconProvider, resource_path
+from core.app_identity import APP_INSTANCE_KEY, APP_NAME
+from core.resource_cache import seed_runtime_resources
+from core.valorant_api_cache import refresh_valorant_api_jsons
+
+
+def parse_args(argv):
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("--demo", action="store_true")
+    parser.add_argument("--capture", action="store_true")
+    parser.add_argument("--shots", default="")
+    args, _ = parser.parse_known_args(argv)
+    return args
+
+
+def notify_existing_instance(server_name):
+    socket = QLocalSocket()
+    socket.connectToServer(server_name)
+    if not socket.waitForConnected(250):
+        return False
+    socket.write(b"show")
+    socket.flush()
+    socket.waitForBytesWritten(250)
+    socket.disconnectFromServer()
+    return True
+
+
+def create_activation_server(server_name, on_activate):
+    server = QLocalServer()
+    if not server.listen(server_name):
+        QLocalServer.removeServer(server_name)
+        if not server.listen(server_name):
+            return None
+
+    def handle():
+        while server.hasPendingConnections():
+            socket = server.nextPendingConnection()
+            if socket is None:
+                continue
+            socket.readAll()
+            on_activate()
+            socket.disconnectFromServer()
+
+    server.newConnection.connect(handle)
+    return server
+
+
+def load_fonts():
+    for name in ("Inter-UI-Regular.otf",):
+        font_id = QFontDatabase.addApplicationFont(resource_path(os.path.join("assets", "fonts", name)))
+        families = QFontDatabase.applicationFontFamilies(font_id)
+        if families:
+            QGuiApplication.setFont(QFont(families[0], 10))
+
+
+def file_url(relative_path):
+    path = resource_path(relative_path)
+    return QUrl.fromLocalFile(path).toString() if os.path.exists(path) else ""
+
+
+async def take_screenshots(root, controller, directory):
+    """Save a PNG of each page/state, then quit. Used to review the UI quickly."""
+    os.makedirs(directory, exist_ok=True)
+    while controller.loading:
+        await asyncio.sleep(0.2)
+    await asyncio.sleep(2.5)  # let remote images arrive
+
+    async def shot(name, wait=1.2):
+        await asyncio.sleep(wait)
+        root.grabWindow().save(os.path.join(directory, f"{name}.png"))
+        print(f"[shots] saved {name}.png")
+
+    players = list(controller.allyPlayers) + list(controller.enemyPlayers)
+    root.setProperty("currentPage", 0)
+    await shot("01_live_match")
+    if len(players) > 1:
+        root.setProperty("selectedPuuid", players[1]["puuid"])
+        await shot("02_live_match_detail", wait=2.5)
+        root.setProperty("selectedPuuid", "")
+    root.setProperty("currentPage", 1)
+    await shot("03_loadouts", wait=3.0)
+    root.setProperty("currentPage", 2)
+    await shot("04_agent_select", wait=2.5)
+    root.setProperty("agentMode", "maps")
+    await shot("04b_agent_maps", wait=2.0)
+    root.setProperty("agentMode", "pool")
+    await shot("04c_agent_pool", wait=0.8)
+    root.setProperty("agentMode", "agents")
+    root.setProperty("currentPage", 3)
+    await shot("05_settings")
+    root.setProperty("currentPage", 0)
+    for dialog in ("restart", "flag", "dodge"):
+        QMetaObject.invokeMethod(root, "openDialog", Q_ARG("QVariant", dialog))
+        await shot(f"06_dialog_{dialog}", wait=0.8)
+        QMetaObject.invokeMethod(root, "closeDialogs")
+    print("[shots] done")
+    QGuiApplication.instance().quit()
+
+
+def main():
+    args = parse_args(sys.argv[1:])
+    QQuickStyle.setStyle("Basic")
+    app = QGuiApplication(sys.argv)
+    app.setApplicationName(APP_NAME)
+    app.setApplicationDisplayName(APP_NAME)
+    app.setOrganizationName(APP_NAME)
+    app.setWindowIcon(QIcon(resource_path(os.path.join("assets", "logoone.png"))))
+    if sys.platform == "win32":
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_NAME)
+
+    instance_key = f"{APP_INSTANCE_KEY}-demo" if args.demo else APP_INSTANCE_KEY
+    if not args.shots and notify_existing_instance(instance_key):
+        return 0
+
+    load_fonts()
+    loop = qasync.QEventLoop(app)
+    asyncio.set_event_loop(loop)
+
+    seed_runtime_resources()
+    if not args.demo:
+        loop.run_until_complete(refresh_valorant_api_jsons())
+
+    controller = AppController(demo=args.demo, capture=args.capture)
+    engine = QQmlApplicationEngine()
+    engine.addImageProvider("icons", IconProvider())
+    engine.addImportPath(resource_path("ui"))
+    engine.rootContext().setContextProperty("backend", controller)
+    engine.load(QUrl.fromLocalFile(resource_path(os.path.join("ui", "Main.qml"))))
+    if not engine.rootObjects():
+        print("Failed to load ui/Main.qml")
+        return 1
+    root = engine.rootObjects()[0]
+    root.setProperty("title", f"{APP_NAME} (Demo)" if args.demo else APP_NAME)
+    root.setProperty("logoSource", file_url(os.path.join("assets", "logoone.png")))
+
+    app.setQuitOnLastWindowClosed(False)
+    activation_server = None
+    if not args.shots:
+        activation_server = create_activation_server(instance_key, controller.restore_from_activation)
+
+    controller.start()
+    if args.shots:
+        root.setProperty("width", 1600)
+        root.setProperty("height", 960)
+        asyncio.ensure_future(take_screenshots(root, controller, args.shots))
+
+    with loop:
+        loop.run_forever()
+    if activation_server is not None:
+        activation_server.close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -164,3 +164,37 @@ def save_demo_snapshot(frontend_data, gs, self_puuid):
             default=str,
         )
     return path
+
+
+def build_demo_inventory(seed=None):
+    """Return ``(current_loadout, owned_items)`` shaped like OwnedSkins results."""
+    rng = random.Random(seed)
+    payload = _load_json(os.path.join("core", "skin_uuids.json")) or {}
+    by_weapon = {name: [] for name in WEAPON_ORDER}
+    for skin in payload.get("data", []):
+        display_name = str(skin.get("displayName") or "")
+        if not skin.get("levels") or not skin.get("chromas"):
+            continue
+        for weapon in WEAPON_ORDER:
+            if weapon != "Knife" and display_name.endswith(f" {weapon}"):
+                by_weapon[weapon].append(skin)
+                break
+
+    owned = {"Skins": {name: [] for name in WEAPON_ORDER}, "Variants": {name: [] for name in WEAPON_ORDER}, "Buddies": []}
+    current = {"Skins": {name: None for name in WEAPON_ORDER}, "Buddies": {name: None for name in WEAPON_ORDER}}
+    for weapon, skins in by_weapon.items():
+        picks = rng.sample(skins, min(6, len(skins))) if skins else []
+        for skin in picks:
+            owned["Skins"][weapon].append(skin["levels"][0]["uuid"])
+            owned["Variants"][weapon].extend(chroma["uuid"] for chroma in skin["chromas"][1:])
+        if picks:
+            current["Skins"][weapon] = picks[0]["chromas"][0]["uuid"]
+    return current, owned
+
+
+def build_demo_friends():
+    names = ["Moss#0001", "echo#fps", "lune#7777", "Vex#kj", "nova#raze", "frost#ice"]
+    return [
+        {"display_name": name, "game_name": name.split("#")[0], "game_tag": name.split("#")[1], "puuid": f"demo-friend-{i}", "pid": ""}
+        for i, name in enumerate(names)
+    ]
