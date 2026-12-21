@@ -13,8 +13,17 @@ ColumnLayout {
     readonly property int rankWidth: 170
     readonly property int peakWidth: 140
     readonly property int recentWidth: 108
-    readonly property int statWidth: 54
     readonly property int skinsWidth: 132
+    readonly property int gap: 12
+
+    // Name gets a fixed width (no big gap before Rank); any spare room
+    // widens the stat columns a little, and the rest sits at the far right.
+    readonly property int statCount: 3 + (showWl ? 1 : 0) + (showGames ? 1 : 0)
+    readonly property int columnCount: 4 + (showPeak ? 1 : 0) + 1 + statCount + (showSkins ? 1 : 0) + 1
+    readonly property int fixedWidth: 20 + 4 + 44 + rankWidth + (showPeak ? peakWidth : 0) + recentWidth
+                                      + (showSkins ? skinsWidth : 0) + gap * (columnCount - 1)
+    readonly property int nameWidth: Math.max(150, Math.min(250, width - fixedWidth - statCount * 54))
+    readonly property int statWidth: Math.max(54, Math.min(76, Math.floor((width - fixedWidth - nameWidth) / statCount)))
     readonly property bool showSkins: width > 1240
     readonly property bool showPeak: width > 1020
     readonly property bool showGames: width > 940
@@ -52,7 +61,7 @@ ColumnLayout {
             spacing: 12
             Item { Layout.preferredWidth: 4 }
             Item { Layout.preferredWidth: 44 }
-            Header { text: "Player"; Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.minimumWidth: 160 }
+            Header { text: "Player"; Layout.preferredWidth: tableRoot.nameWidth; Layout.maximumWidth: tableRoot.nameWidth }
             Header { text: "Rank"; Layout.preferredWidth: tableRoot.rankWidth }
             Header { text: "Peak"; visible: tableRoot.showPeak; Layout.preferredWidth: tableRoot.peakWidth }
             Header { text: "Recent RR"; Layout.preferredWidth: tableRoot.recentWidth }
@@ -62,6 +71,7 @@ ColumnLayout {
             Header { text: "W/L"; visible: tableRoot.showWl; Layout.preferredWidth: tableRoot.statWidth; horizontalAlignment: Text.AlignHCenter }
             Header { text: "Games"; visible: tableRoot.showGames; Layout.preferredWidth: tableRoot.statWidth; horizontalAlignment: Text.AlignHCenter }
             Header { text: "Skins"; visible: tableRoot.showSkins; Layout.preferredWidth: tableRoot.skinsWidth }
+            Item { Layout.fillWidth: true }
         }
     }
 

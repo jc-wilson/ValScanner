@@ -83,9 +83,9 @@ Rectangle {
 
         // Name, tag, badges, agent.
         ColumnLayout {
-            Layout.fillWidth: true
-            Layout.preferredWidth: 1
-            Layout.minimumWidth: 160
+            Layout.fillWidth: false
+            Layout.preferredWidth: row.table.nameWidth
+            Layout.maximumWidth: row.table.nameWidth
             clip: true
             spacing: 2
             RowLayout {
@@ -269,5 +269,6 @@ Rectangle {
                 }
             }
         }
+        Item { Layout.fillWidth: true }
     }
 }
