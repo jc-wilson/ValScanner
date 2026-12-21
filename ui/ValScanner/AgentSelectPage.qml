@@ -35,6 +35,7 @@ Item {
 
         ColumnLayout {
             Layout.fillWidth: true
+            Layout.preferredWidth: 1
             Layout.fillHeight: true
             spacing: 14
 
@@ -277,7 +278,8 @@ Item {
 
         // Right panel: chosen agent and lock settings.
         Rectangle {
-            Layout.preferredWidth: 380
+            id: sidePanel
+            Layout.preferredWidth: Math.min(380, Math.max(310, page.width * 0.34))
             Layout.fillHeight: true
             radius: Theme.radiusLarge
             color: Theme.panel
@@ -290,7 +292,9 @@ Item {
 
                 Item {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 230
+                    // Short windows drop the art so Lock Agent always stays visible.
+                    Layout.preferredHeight: sidePanel.height < 720 ? 12 : Math.min(230, sidePanel.height - 470)
+                    clip: true
                     Rectangle {
                         anchors.fill: parent
                         anchors.margins: 1

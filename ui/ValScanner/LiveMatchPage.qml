@@ -14,6 +14,8 @@ Item {
             if (all[i].puuid === selectedPuuid) return all[i]
         return null
     }
+    // On narrow windows the detail panel floats over the table instead of squeezing it.
+    readonly property bool floatDetail: width < 1300
     readonly property bool hasPlayers: backend.allyPlayers.length + backend.enemyPlayers.length > 0
 
     Keys.onEscapePressed: selectedPuuid = ""
@@ -75,7 +77,7 @@ Item {
                             Layout.fillWidth: true
                         }
                     }
-                    AppButton { iconName: "chevrons-down"; text: "Load 5 more games"; busy: backend.loadingMore; enabled: page.hasPlayers && !backend.loadingMore; onClicked: backend.loadMoreGames() }
+                    AppButton { iconName: "chevrons-down"; text: page.width < 1150 ? "More games" : "Load 5 more games"; busy: backend.loadingMore; enabled: page.hasPlayers && !backend.loadingMore; onClicked: backend.loadMoreGames() }
                     AppButton { iconName: "exit"; text: "Dodge"; kind: "danger"; busy: backend.dodging; onClicked: backend.dodge() }
                     AppButton { iconName: "refresh"; text: "Refresh"; kind: "primary"; busy: backend.refreshing; enabled: !backend.refreshing; onClicked: backend.refresh() }
                 }
@@ -116,12 +118,25 @@ Item {
 
         PlayerDetail {
             Layout.fillHeight: true
-            Layout.preferredWidth: page.selectedPlayer ? 400 : 0
+            Layout.preferredWidth: page.selectedPlayer && !page.floatDetail ? 400 : 0
             visible: Layout.preferredWidth > 1
             player: page.selectedPlayer
             onCloseRequested: page.selectedPuuid = ""
             onFlagRequested: (puuid, name) => page.flagRequested(puuid, name)
             Behavior on Layout.preferredWidth { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
         }
+    }
+
+    PlayerDetail {
+        visible: page.floatDetail && page.selectedPlayer !== null
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.right: parent.right
+        anchors.margins: 20
+        width: Math.min(400, page.width - 80)
+        player: page.floatDetail ? page.selectedPlayer : null
+        border.color: Theme.borderStrong
+        onCloseRequested: page.selectedPuuid = ""
+        onFlagRequested: (puuid, name) => page.flagRequested(puuid, name)
     }
 }

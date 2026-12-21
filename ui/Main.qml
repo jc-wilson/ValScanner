@@ -5,11 +5,26 @@ import ValScanner
 
 ApplicationWindow {
     id: win
-    width: 1480
-    height: 920
-    minimumWidth: 1120
-    minimumHeight: 700
+    width: 1600
+    height: 900
+    minimumWidth: 1024
+    minimumHeight: 640
     visible: true
+
+    // Open as big as a 1920x1080 screen allows. Bigger screens get a
+    // 1920x1040 window in the middle. Users can resize it smaller.
+    Component.onCompleted: {
+        var w = Screen.desktopAvailableWidth
+        var h = Screen.desktopAvailableHeight
+        if (w <= 1920 && h <= 1080) {
+            showMaximized()
+        } else {
+            width = 1920
+            height = 1040
+            x = Screen.virtualX + (w - width) / 2
+            y = Screen.virtualY + (h - height) / 2
+        }
+    }
     color: Theme.bg
     title: "ValScanner"
 

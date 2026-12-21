@@ -129,6 +129,18 @@ async def take_screenshots(root, controller, directory):
         QMetaObject.invokeMethod(root, "openDialog", Q_ARG("QVariant", dialog))
         await shot(f"06_dialog_{dialog}", wait=0.8)
         QMetaObject.invokeMethod(root, "closeDialogs")
+    root.showNormal()
+    root.resize(1024, 640)
+    root.setProperty("currentPage", 0)
+    await shot("07_small_live_match", wait=1.5)
+    if len(players) > 1:
+        root.setProperty("selectedPuuid", players[1]["puuid"])
+        await shot("08_small_live_match_detail", wait=1.5)
+        root.setProperty("selectedPuuid", "")
+    root.setProperty("currentPage", 2)
+    await shot("09_small_agent_select", wait=1.5)
+    root.setProperty("currentPage", 1)
+    await shot("10_small_loadouts", wait=1.5)
     print("[shots] done", flush=True)
     os._exit(0)
 
@@ -189,8 +201,8 @@ def main():
 
     controller.start()
     if args.shots:
-        root.setProperty("width", 1600)
-        root.setProperty("height", 960)
+        root.showNormal()
+        root.resize(1600, 960)
         asyncio.ensure_future(take_screenshots(root, controller, args.shots))
 
     with loop:

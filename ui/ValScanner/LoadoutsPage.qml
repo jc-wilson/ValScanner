@@ -35,6 +35,7 @@ Item {
 
         ColumnLayout {
             Layout.fillWidth: true
+            Layout.preferredWidth: 1
             Layout.fillHeight: true
             spacing: 14
 
@@ -47,6 +48,9 @@ Item {
                     id: presetBox
                     enabled: backend.loadoutState === "ready"
                     Layout.preferredWidth: 220
+                    Layout.minimumWidth: 130
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: 220
                     implicitHeight: 38
                     model: backend.presets
                     currentIndex: Math.max(0, backend.presets.indexOf(backend.currentPreset))
@@ -85,7 +89,7 @@ Item {
                         background: Rectangle { radius: 8; color: presetItem.highlighted ? Theme.cardHover : "transparent" }
                     }
                 }
-                AppButton { iconName: "plus"; text: "New preset"; enabled: backend.loadoutState === "ready"; onClicked: newPreset.open() }
+                AppButton { iconName: "plus"; text: page.width < 1200 ? "New" : "New preset"; enabled: backend.loadoutState === "ready"; onClicked: newPreset.open() }
                 IconButton {
                     visible: backend.currentPreset !== "Current Loadout"
                     iconName: "trash"
@@ -124,10 +128,18 @@ Item {
                     AppButton { anchors.horizontalCenter: parent.horizontalCenter; visible: backend.loadoutState === "error"; text: "Try again"; onClicked: backend.loadLoadouts() }
                 }
 
-                GridLayout {
-                    id: weaponGrid
+                Flickable {
+                    id: gridFlick
                     visible: backend.loadoutState === "ready"
                     anchors.fill: parent
+                    clip: true
+                    contentHeight: Math.max(height, weaponGrid.implicitHeight)
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                GridLayout {
+                    id: weaponGrid
+                    width: gridFlick.width
+                    height: gridFlick.contentHeight
                     columns: Math.max(3, Math.min(7, Math.floor(width / 175)))
                     rowSpacing: 10
                     columnSpacing: 10
@@ -194,12 +206,13 @@ Item {
                         }
                     }
                 }
+                }
             }
         }
 
         // Right panel: owned skins for the selected weapon.
         Rectangle {
-            Layout.preferredWidth: 380
+            Layout.preferredWidth: Math.min(380, Math.max(300, page.width * 0.32))
             Layout.fillHeight: true
             radius: Theme.radiusLarge
             color: Theme.panel
