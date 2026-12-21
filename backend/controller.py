@@ -1095,6 +1095,7 @@ class AppController(QObject):
         except Exception as exc:
             print(f"Shutdown error: {exc!r}")
         finally:
-            app = QGuiApplication.instance()
-            if app is not None:
-                app.quit()
+            # Cleanup is done. Exit now: waiting for Qt/asyncio teardown can hang
+            # with the window still on screen.
+            print("Shut down cleanly.", flush=True)
+            os._exit(0)

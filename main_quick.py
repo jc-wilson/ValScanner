@@ -77,6 +77,20 @@ def load_fonts():
             QGuiApplication.setFont(QFont(families[0], 10))
 
 
+def place_window(root, app):
+    """Open on one monitor only: maximised if it is 1920x1080 or smaller,
+    otherwise a centred 1920x1040 window. Never span two monitors."""
+    screen = app.primaryScreen()
+    area = screen.availableGeometry()
+    if area.width() <= 1920 and area.height() <= 1080:
+        root.setGeometry(area.x() + 40, area.y() + 60, min(1600, area.width() - 80), min(900, area.height() - 100))
+        root.showMaximized()
+    else:
+        width, height = 1920, 1040
+        root.setGeometry(area.x() + (area.width() - width) // 2, area.y() + (area.height() - height) // 2, width, height)
+        root.showNormal()
+
+
 def file_url(relative_path):
     path = resource_path(relative_path)
     return QUrl.fromLocalFile(path).toString() if os.path.exists(path) else ""
@@ -168,7 +182,7 @@ def main():
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_NAME)
 
-    instance_key = f"{APP_INSTANCE_KEY}-demo" if args.demo else APP_INSTANCE_KEY
+    instance_key = f"{APP_INSTANCE_KEY}-quick-demo" if args.demo else APP_INSTANCE_KEY
     if not args.shots and notify_existing_instance(instance_key):
         return 0
 
@@ -200,6 +214,8 @@ def main():
         activation_server = create_activation_server(instance_key, controller.restore_from_activation)
 
     controller.start()
+    if not args.shots:
+        place_window(root, app)
     if args.shots:
         root.showNormal()
         root.resize(1600, 960)
