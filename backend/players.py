@@ -210,8 +210,8 @@ def split_teams(frontend_data, self_puuid=None, game_mode=""):
     return red, blue, "Team 1", "Team 2"
 
 
-# Same mapping as the old UI's labels: Red starts on defense, Blue on attack.
-STARTING_SIDES = {"Red": "Defense", "Blue": "Attack"}
+# Riot's Red team attacks first and Blue defends first. (The old UI had these swapped.)
+STARTING_SIDES = {"Red": "Attack", "Blue": "Defense"}
 
 
 def starting_side(players, game_mode=""):

@@ -54,11 +54,11 @@ class SplitTests(unittest.TestCase):
         self.assertIn(me, [p["puuid"] for p in ally])
         self.assertEqual(len(ally) + len(enemy), 10)
 
-    def test_starting_sides_match_old_ui(self):
+    def test_red_attacks_first_and_blue_defends_first(self):
         players, _, me = build_demo_match(seed=7)
         ally, enemy, _, _ = split_teams(players, me)
-        self.assertEqual(starting_side(ally), "Defense")   # demo puts you on Red
-        self.assertEqual(starting_side(enemy), "Attack")
+        self.assertEqual(starting_side(ally), "Attack")   # demo puts you on Red
+        self.assertEqual(starting_side(enemy), "Defense")
         self.assertEqual(starting_side(ally, "Deathmatch"), "")
 
     def test_deathmatch_alternates(self):
