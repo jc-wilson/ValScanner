@@ -168,7 +168,6 @@ def build(name, stage):
     executable = ROOT / 'dist' / f'{name}.exe'
     subprocess.run([str(executable), '--verify-build'], cwd=ROOT / 'dist',
                    env=env, check=True, timeout=90)
-    shutil.copy2(ROOT / 'LICENSE', executable.parent / 'LICENSE')
     (ROOT / 'build' / 'last-build.json').write_text(
         json.dumps({'executable': str(executable.resolve()), 'name': name}), encoding='utf-8')
     print(f'Build complete: {executable}', flush=True)
