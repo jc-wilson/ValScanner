@@ -1,7 +1,5 @@
 # VALORANT Companion
 
-[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
-
 A Windows app for checking player stats, choosing agents, saving skin loadouts and using features like Appear Offline.
 
 **Disclaimer: Use this app at your own risk. I am in no way responsible for any cooldowns, restrictions, suspensions or bans imposed by Riot Games as a result of using this app.**
@@ -49,7 +47,3 @@ To update, download the latest ZIP and follow the setup steps again. Before open
 - **A download fails:** Check your internet connection, then double-click **build_exe.bat** again.
 - **You cannot find the app:** Look in the **dist** folder for a randomly named **Application** file.
 - **Setup still fails:** Open the **build** folder, then **setup.log**. Include the error near the bottom when asking for help.
-
-## License
-
-ValScanner uses the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE). It grants MIT-style permissions with exclusions for Anthropic and related parties. Third-party assets and dependencies retain their own licenses.
