@@ -125,7 +125,7 @@ async def take_screenshots(root, controller, directory):
     root.setProperty("currentPage", 3)
     await shot("05_settings")
     root.setProperty("currentPage", 0)
-    for dialog in ("restart", "flag", "dodge"):
+    for dialog in ("restart", "flag"):
         QMetaObject.invokeMethod(root, "openDialog", Q_ARG("QVariant", dialog))
         await shot(f"06_dialog_{dialog}", wait=0.8)
         QMetaObject.invokeMethod(root, "closeDialogs")

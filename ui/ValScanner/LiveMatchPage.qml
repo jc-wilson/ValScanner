@@ -16,8 +16,6 @@ Item {
     }
     readonly property bool hasPlayers: backend.allyPlayers.length + backend.enemyPlayers.length > 0
 
-    function openDodge() { dodgeConfirm.open() }
-    function closeDodge() { dodgeConfirm.close() }
     Keys.onEscapePressed: selectedPuuid = ""
 
     RowLayout {
@@ -78,7 +76,7 @@ Item {
                         }
                     }
                     AppButton { iconName: "chevrons-down"; text: "Load 5 more games"; busy: backend.loadingMore; enabled: page.hasPlayers && !backend.loadingMore; onClicked: backend.loadMoreGames() }
-                    AppButton { iconName: "exit"; text: "Dodge"; kind: "danger"; busy: backend.dodging; onClicked: dodgeConfirm.open() }
+                    AppButton { iconName: "exit"; text: "Dodge"; kind: "danger"; busy: backend.dodging; onClicked: backend.dodge() }
                     AppButton { iconName: "refresh"; text: "Refresh"; kind: "primary"; busy: backend.refreshing; enabled: !backend.refreshing; onClicked: backend.refresh() }
                 }
             }
@@ -125,14 +123,5 @@ Item {
             onFlagRequested: (puuid, name) => page.flagRequested(puuid, name)
             Behavior on Layout.preferredWidth { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
         }
-    }
-
-    ConfirmDialog {
-        id: dodgeConfirm
-        title: "Dodge this match?"
-        message: "This leaves agent select. Valorant applies its normal dodge penalty."
-        confirmText: "Dodge"
-        danger: true
-        onConfirmed: backend.dodge()
     }
 }

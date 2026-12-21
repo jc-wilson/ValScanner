@@ -67,7 +67,6 @@ Tick when the new UI does it. Nothing gets dropped silently.
 - [x] Load More Games (5)
 - [x] Dodge Game
 - [x] NEW: player detail panel on click
-- [x] NEW: Dodge asks for confirmation first
 
 ### Agent Select
 - [x] Agent picker (owned agents, role filters)

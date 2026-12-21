@@ -23,11 +23,10 @@ ApplicationWindow {
         if (name === "restart") restartDialog.showFor("Riot Client, VALORANT")
         else if (name === "flag") flagDialog.showFor("demo", "Moss#0001")
         else if (name === "update") updateDialog.showFor("1.13.0")
-        else if (name === "dodge") livePage.openDodge()
     }
 
     function closeDialogs() {
-        restartDialog.close(); flagDialog.close(); updateDialog.close(); noticeDialog.close(); livePage.closeDodge()
+        restartDialog.close(); flagDialog.close(); updateDialog.close(); noticeDialog.close()
     }
 
     onClosing: (close) => {

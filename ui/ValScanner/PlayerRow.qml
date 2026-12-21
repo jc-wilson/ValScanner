@@ -43,6 +43,9 @@ Rectangle {
             Layout.preferredHeight: 38
             radius: 2
             color: row.p.partyIndex >= 0 ? row.p.partyColour : "transparent"
+            HoverHandler { id: partyHover }
+            ToolTip.visible: partyHover.hovered && row.p.partyIndex >= 0
+            ToolTip.text: row.p.partyLabel || "Party"
         }
 
         // Agent icon with account level.
@@ -102,17 +105,6 @@ Rectangle {
                     font.pixelSize: Theme.fontSmall + 1
                 }
                 Pill { visible: row.p.isSelf; text: "YOU"; bg: Theme.accentSoft; fg: Theme.accentHover; fontSize: 10; implicitHeight: 17 }
-                Pill {
-                    visible: row.p.partyIndex >= 0
-                    text: "P" + (row.p.partyIndex + 1)
-                    bg: row.p.partyColour
-                    fg: "#0b1220"
-                    fontSize: 10
-                    implicitHeight: 17
-                    HoverHandler { id: partyHover }
-                    ToolTip.visible: partyHover.hovered
-                    ToolTip.text: row.p.partyLabel || "Party"
-                }
                 Icon {
                     visible: row.p.flagged
                     name: "flag"; color: Theme.danger; size: 14

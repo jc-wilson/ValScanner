@@ -66,6 +66,7 @@ Item {
                 }
                 SettingRow {
                     title: "Appear Offline"
+                    description: "Friends see you as offline in Valorant. Takes effect straight away, and an \"Offline\" entry shows in your friends list while it's on."
                     dimmed: !backend.partyDetection
                     Toggle { enabled: backend.partyDetection; checked: backend.appearOffline; onToggled: backend.setAppearOffline(checked) }
                 }
