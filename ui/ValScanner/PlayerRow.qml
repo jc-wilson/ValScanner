@@ -35,7 +35,11 @@ Rectangle {
         anchors.fill: parent
         anchors.leftMargin: 8
         anchors.rightMargin: 12
-        spacing: 12
+        spacing: row.table.gap
+
+        RowLayout {
+            Layout.fillWidth: false
+            spacing: 12
 
         // Party colour strip.
         Rectangle {
@@ -148,6 +152,8 @@ Rectangle {
                 color: Theme.textMuted
                 font.pixelSize: Theme.fontSmall + 1
             }
+        }
+
         }
 
         // Current rank.
@@ -269,6 +275,5 @@ Rectangle {
                 }
             }
         }
-        Item { Layout.fillWidth: true }
     }
 }
