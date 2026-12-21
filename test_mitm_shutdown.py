@@ -40,8 +40,12 @@ class MitmShutdownTests(unittest.IsolatedAsyncioTestCase):
             writer.write(b'<iq/>')
             self.assertEqual(await asyncio.wait_for(reader.read(100), 3), b'<iq/>')
 
+        # Some Python builds drop clients themselves here; don't let that hide a hang.
+        close_clients = patch.object(asyncio.base_events.Server, 'close_clients', lambda _: None, create=True)
+        close_clients.start()
+        self.addCleanup(close_clients.stop)
         stopping = asyncio.create_task(service.stop())
-        done, _ = await asyncio.wait({stopping}, timeout=4)
+        done, _ = await asyncio.wait({stopping}, timeout=1.5)
         writer.close()
         for upstream_writer in upstream_writers:
             upstream_writer.close()

@@ -21,9 +21,9 @@ ApplicationWindow {
     property string logoSource: ""
     property bool wasMaximized: false
 
-    onVisibilityChanged: {
-        if (visibility === Window.Maximized) wasMaximized = true
-        else if (visibility === Window.Windowed) wasMaximized = false
+    onVisibilityChanged: (state) => {
+        if (state === Window.Maximized) wasMaximized = true
+        else if (state === Window.Windowed) wasMaximized = false
     }
 
     function openDialog(name) {
