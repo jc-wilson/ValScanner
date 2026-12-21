@@ -127,6 +127,7 @@ class AppController(QObject):
     restartPromptRequested = Signal(str)       # running processes
     updateAvailable = Signal(str)              # latest version
     notice = Signal(str, str)                  # title, message
+    backgroundHoldStarted = Signal(str)        # running processes; QML hides once acknowledged
     hideWindowRequested = Signal()
     showWindowRequested = Signal()
 
@@ -208,8 +209,11 @@ class AppController(QObject):
         self.ws_task = None
         self.seen_prematch_ids, self.seen_match_ids = set(), set()
         self._restart_answer = None
-        self._closing = False
+        self._start_task = None
+        self._lock_task = None
+        self._close_task = None
         self._background_helper_task = None
+        self.on_final_shutdown = None       # set by main_quick: frees the single-instance name
         self._final_shutdown_started = False
 
         self._rebuild_roster()
@@ -328,7 +332,7 @@ class AppController(QObject):
     # Startup
     # ======================================================================
     def start(self):
-        self._spawn(self._start())
+        self._start_task = self._spawn(self._start())
 
     async def _start(self):
         if self._demo:
@@ -346,8 +350,11 @@ class AppController(QObject):
         started = await self.startup_coordinator.initialize()
         if not started and self.startup_coordinator.restart_required:
             await self._ask_restart()
-        else:
-            self._set_party_detection(self.startup_coordinator.party_detection_enabled)
+        await self._connect()
+
+    async def _connect(self):
+        """Last part of startup. Also run when reopened from the background."""
+        self._set_party_detection(self.startup_coordinator.party_detection_enabled)
         self._start_websocket_listener()
         self.queue_snipe_service.set_selected_friend(self._queue_friend)
         self._sync_social_tools()
@@ -400,11 +407,10 @@ class AppController(QObject):
         accepted = await self._restart_answer
         self._restart_answer = None
         if accepted:
-            await self.startup_coordinator.restart_riot_client()
-            self._set_party_detection(self.startup_coordinator.party_detection_enabled)
+            if not await self.startup_coordinator.restart_riot_client():
+                self.notice.emit("Couldn't restart Riot Client", self._status)
         else:
             await self.startup_coordinator.disable_party_detection()
-            self._set_party_detection(False)
             self._set_status("Party detection is disabled for this session.")
 
     @Slot(bool)
@@ -477,7 +483,7 @@ class AppController(QObject):
                                 self._spawn(self._refresh(prematch_id=prematch_id, map_instalock=True))
                             elif self._auto_lock:
                                 self._spawn(self._refresh(prematch_id=prematch_id))
-                                self._spawn(self._delayed_lock(self._lock_delay))
+                                self._lock_task = self._spawn(self._delayed_lock(self._lock_delay))
                             else:
                                 self._spawn(self._refresh(prematch_id=prematch_id))
 
@@ -1039,30 +1045,37 @@ class AppController(QObject):
     # ======================================================================
     # Closing
     # ======================================================================
+    @staticmethod
+    def _active(task):
+        return task is not None and not task.done()
+
     @Slot()
     def requestClose(self):
-        if not self._closing:
-            self._closing = True
-            self._spawn(self._request_close())
+        if self._final_shutdown_started or self._active(self._close_task):
+            return
+        if self._active(self._background_helper_task):
+            self.hideWindowRequested.emit()
+            return
+        self._close_task = self._spawn(self._request_close())
 
     async def _request_close(self):
         if self._demo:
             await self._finalize_shutdown()
             return
-        result = await self.startup_coordinator.shutdown_for_app_exit(allow_background=True)
+        try:
+            result = await self.startup_coordinator.shutdown_for_app_exit(allow_background=True)
+        except Exception as exc:
+            print(f"Shutdown error: {exc!r}")
+            result = {}
         if result.get("background_helper"):
-            running = ", ".join(result.get("running_processes", [])) or "Riot Client / Valorant"
-            self.queue_snipe_service.shutdown()
-            if self.ws_task and not self.ws_task.done():
-                self.ws_task.cancel()
+            # Only the chat proxy keeps running. Nothing may lock agents or reconnect.
+            for task in (self._start_task, self.ws_task, self._lock_task):
+                if self._active(task):
+                    task.cancel()
             self.ws_task = None
-            self.notice.emit(
-                "Closing in background",
-                f"ValScanner will stay in the background until {running} exits so Riot social features keep working.",
-            )
-            self.hideWindowRequested.emit()
-            self._closing = False
+            self.queue_snipe_service.shutdown()
             self._background_helper_task = self._spawn(self._wait_for_background_shutdown())
+            self.backgroundHoldStarted.emit(", ".join(result.get("running_processes", [])) or "Riot Client / Valorant")
             return
         await self._finalize_shutdown()
 
@@ -1070,26 +1083,31 @@ class AppController(QObject):
         try:
             await SharedSession.close()
             await self.startup_coordinator.wait_for_riot_processes_to_exit()
-            await self._finalize_shutdown()
-        except asyncio.CancelledError:
-            pass
+        except Exception as exc:  # never leave a hidden app running forever
+            print(f"Background wait failed: {exc!r}")
+        await self._finalize_shutdown()
 
     def restore_from_activation(self):
         """Another launch asked us to show ourselves."""
-        if self._background_helper_task and not self._background_helper_task.done():
-            self._background_helper_task.cancel()
-        self._background_helper_task = None
-        self._closing = False
-        self._final_shutdown_started = False
+        if self._final_shutdown_started:
+            return
+        for task in (self._close_task, self._background_helper_task):
+            if self._active(task):
+                task.cancel()
+        self._close_task = self._background_helper_task = None
         self.showWindowRequested.emit()
-        if not self._demo:
-            self._start_websocket_listener()
+        # No listener means we were in the background: finish startup again.
+        if not self._demo and self.ws_task is None and (
+                not self._active(self._start_task) or self._start_task.cancelling()):
+            self._start_task = self._spawn(self._connect())
 
     async def _finalize_shutdown(self):
         if self._final_shutdown_started:
             return
         self._final_shutdown_started = True
         try:
+            if self.on_final_shutdown is not None:
+                self.on_final_shutdown()
             current = asyncio.current_task()
             for task in list(self._tasks):
                 if task is not current and not task.done():
@@ -1100,10 +1118,10 @@ class AppController(QObject):
             await asyncio.wait_for(SharedSession.close(), 3)
             if not self._demo:
                 await asyncio.wait_for(self.startup_coordinator.shutdown(), 8)
+            print("Shut down cleanly.", flush=True)
         except Exception as exc:
-            print(f"Shutdown error: {exc!r}")
+            print(f"Shutdown error: {exc!r}", flush=True)
         finally:
             # Cleanup is done. Exit now: waiting for Qt/asyncio teardown can hang
             # with the window still on screen.
-            print("Shut down cleanly.", flush=True)
             os._exit(0)

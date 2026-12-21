@@ -184,6 +184,18 @@ def main():
     if not args.shots and notify_existing_instance(instance_key):
         return 0
 
+    # Claim the single-instance name now. Startup downloads take a few seconds, and a
+    # second double-click in that time must not launch another copy with its own proxy.
+    controller = None
+    activation_server = None
+
+    def on_activate():
+        if controller is not None:
+            controller.restore_from_activation()
+
+    if not args.shots:
+        activation_server = create_activation_server(instance_key, on_activate)
+
     app.setFont(QFont("Segoe UI", 10))
     loop = qasync.QEventLoop(app)
     asyncio.set_event_loop(loop)
@@ -193,6 +205,8 @@ def main():
         loop.run_until_complete(refresh_valorant_api_jsons())
 
     controller = AppController(demo=args.demo, capture=args.capture)
+    if activation_server is not None:
+        controller.on_final_shutdown = activation_server.close
     engine = QQmlApplicationEngine()
     engine.warnings.connect(lambda warnings: [print("QML:", w.toString(), flush=True) for w in warnings])
     engine.addImageProvider("icons", IconProvider())
@@ -207,10 +221,6 @@ def main():
     root.setProperty("logoSource", file_url(APP_ICON_PATH) or file_url(os.path.join("assets", "logoone.png")))
 
     app.setQuitOnLastWindowClosed(False)
-    activation_server = None
-    if not args.shots:
-        activation_server = create_activation_server(instance_key, controller.restore_from_activation)
-
     controller.start()
     if not args.shots:
         place_window(root, app)
@@ -221,8 +231,6 @@ def main():
 
     with loop:
         loop.run_forever()
-    if activation_server is not None:
-        activation_server.close()
     # Shutdown already ran (requestClose -> _finalize_shutdown). Leave now rather
     # than wait on any worker thread that is still blocked on the network.
     sys.stdout.flush()

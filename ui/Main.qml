@@ -19,6 +19,12 @@ ApplicationWindow {
     property alias selectedPuuid: livePage.selectedPuuid
     property alias agentMode: agentPage.mode
     property string logoSource: ""
+    property bool wasMaximized: false
+
+    onVisibilityChanged: {
+        if (visibility === Window.Maximized) wasMaximized = true
+        else if (visibility === Window.Windowed) wasMaximized = false
+    }
 
     function openDialog(name) {
         if (name === "restart") restartDialog.showFor("Riot Client, VALORANT")
@@ -40,8 +46,16 @@ ApplicationWindow {
         function onRestartPromptRequested(running) { restartDialog.showFor(running) }
         function onUpdateAvailable(version) { updateDialog.showFor(version) }
         function onNotice(title, message) { noticeDialog.title = title; noticeDialog.message = message; noticeDialog.open() }
-        function onHideWindowRequested() { win.hide() }
-        function onShowWindowRequested() { win.show(); win.raise(); win.requestActivate() }
+        function onBackgroundHoldStarted(running) { backgroundDialog.showFor(running) }
+        function onHideWindowRequested() { backgroundDialog.close(); win.hide() }
+        function onShowWindowRequested() {
+            backgroundDialog.hideAfter = false
+            backgroundDialog.close()
+            if (win.wasMaximized) win.showMaximized()
+            else win.showNormal()
+            win.raise()
+            win.requestActivate()
+        }
     }
 
     RowLayout {
@@ -212,6 +226,22 @@ ApplicationWindow {
         confirmText: "Get the update"
         cancelText: "Later"
         onConfirmed: backend.openWebsite()
+    }
+
+    // Shown when closing while Riot Client still needs the chat proxy.
+    ConfirmDialog {
+        id: backgroundDialog
+        property bool hideAfter: false
+        function showFor(running) {
+            message = "ValScanner will stay in the background until " + running + " exits, so Riot social features keep working."
+            hideAfter = true
+            open()
+        }
+        title: "Closing in background"
+        iconName: "info"
+        confirmText: "OK"
+        cancelText: ""
+        onClosed: if (hideAfter) { hideAfter = false; win.hide() }
     }
 
     ConfirmDialog {
