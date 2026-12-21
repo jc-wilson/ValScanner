@@ -14,7 +14,7 @@ Item {
     readonly property string shownAgent: backend.selectedAgent
 
     component SectionLabel: Text {
-        color: Theme.textMuted
+        color: Theme.textDim
         font.pixelSize: Theme.fontSmall
         font.weight: Font.Bold
         font.capitalization: Font.AllUppercase
@@ -38,12 +38,14 @@ Item {
 
     RowLayout {
         anchors.fill: parent
-        anchors.margins: 20
-        spacing: 16
+        anchors.leftMargin: 24
+        spacing: 24
 
         ColumnLayout {
             Layout.fillWidth: true
             Layout.preferredWidth: 1
+            Layout.topMargin: 18
+            Layout.bottomMargin: 18
             Layout.fillHeight: true
             spacing: 14
 
@@ -99,13 +101,12 @@ Item {
             Rectangle {
                 visible: page.mode !== "maps"
                 Layout.fillWidth: true
-                implicitHeight: 44
-                radius: Theme.radius
-                color: Theme.panel
-                border.color: Theme.border
+                implicitHeight: 38
+                color: "transparent"
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.border }
                 RowLayout {
                     anchors.fill: parent
-                    anchors.margins: 4
+                    anchors.rightMargin: Math.max(0, parent.width - 560)
                     spacing: 4
                     Repeater {
                         model: ["All", "Duelist", "Initiator", "Controller", "Sentinel"]
@@ -117,14 +118,20 @@ Item {
                             hoverEnabled: true
                             onClicked: page.roleFilter = modelData
                             background: Rectangle {
-                                radius: 8
-                                color: page.roleFilter === filterButton.modelData ? Theme.accentSoft : filterButton.hovered ? Theme.card : "transparent"
+                                color: filterButton.hovered ? Theme.card : "transparent"
+                                Rectangle {
+                                    visible: page.roleFilter === filterButton.modelData
+                                    anchors.bottom: parent.bottom
+                                    width: parent.width
+                                    height: 2
+                                    color: Theme.accent
+                                }
                             }
                             contentItem: Text {
                                 text: filterButton.modelData
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
-                                color: page.roleFilter === filterButton.modelData ? Theme.text : Theme.textDim
+                                color: page.roleFilter === filterButton.modelData ? Theme.accent : Theme.textDim
                                 font.pixelSize: Theme.fontBody
                                 font.weight: Font.DemiBold
                             }
@@ -168,37 +175,37 @@ Item {
                                 readonly property bool inPool: page.mode === "pool" && backend.customRandomPool.indexOf(modelData) >= 0
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 1
-                                implicitHeight: 56
+                                implicitHeight: 44
                                 hoverEnabled: true
                                 onClicked: page.tileClicked(modelData)
                                 background: Rectangle {
                                     radius: Theme.radius
                                     color: tokenTile.active ? Theme.cardActive : tokenTile.hovered ? Theme.cardHover : Theme.card
-                                    border.width: tokenTile.active || tokenTile.inPool ? 2 : 1
+                                    border.width: tokenTile.active || tokenTile.inPool ? 1 : 0
                                     border.color: tokenTile.active || tokenTile.inPool ? Theme.accent : Theme.border
                                 }
                                 contentItem: Item {
                                     Row {
                                         anchors.centerIn: parent
-                                        spacing: 10
+                                        spacing: page.width < 1000 ? 3 : 10
                                         Icon {
                                             visible: tokenTile.modelData === "Random"
                                             anchors.verticalCenter: parent.verticalCenter
-                                            name: "dice"; color: Theme.text; size: 22
+                                            name: "dice"; color: Theme.text; size: page.width < 1000 ? 15 : 20
                                         }
                                         Image {
                                             visible: tokenTile.modelData !== "Random"
                                             anchors.verticalCenter: parent.verticalCenter
                                             source: tokenTile.modelData === "Random" ? "" : backend.roleIcon(tokenTile.modelData)
                                             sourceSize: Qt.size(44, 44)
-                                            width: 22; height: 22
+                                            width: page.width < 1000 ? 15 : 20; height: width
                                             fillMode: Image.PreserveAspectFit
                                         }
                                         Text {
                                             anchors.verticalCenter: parent.verticalCenter
                                             text: tokenTile.modelData
                                             color: Theme.text
-                                            font.pixelSize: Theme.fontBody
+                                            font.pixelSize: page.width < 1000 ? 12 : Theme.fontBody
                                             font.weight: Font.DemiBold
                                         }
                                     }
@@ -224,7 +231,7 @@ Item {
                                     delegate: AgentTile {
                                         required property var modelData
                                         width: gridFlick.tileWidth
-                                        height: Math.round(gridFlick.tileWidth * 1.12)
+                                        height: Math.round(gridFlick.tileWidth * 1.06)
                                         label: modelData.name
                                         image: modelData.icon
                                         owned: modelData.owned
@@ -351,9 +358,7 @@ Item {
             id: sidePanel
             Layout.preferredWidth: Math.min(380, Math.max(310, page.width * 0.34))
             Layout.fillHeight: true
-            radius: Theme.radiusLarge
             color: Theme.panel
-            border.color: Theme.border
             clip: true
 
             ColumnLayout {
@@ -370,7 +375,7 @@ Item {
                         anchors.margins: 1
                         radius: Theme.radiusLarge
                         gradient: Gradient {
-                            GradientStop { position: 0.0; color: Theme.accentSoft }
+                            GradientStop { position: 0.0; color: Theme.cardHover }
                             GradientStop { position: 1.0; color: Theme.panel }
                         }
                     }

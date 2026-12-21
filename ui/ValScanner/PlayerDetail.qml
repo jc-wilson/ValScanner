@@ -80,7 +80,7 @@ Rectangle {
                     iconName: "x"
                     tip: "Close"
                     iconColour: Theme.text
-                    background: Rectangle { radius: 8; color: "#99000000" }
+                    background: Rectangle { radius: Theme.radius; color: "#99000000" }
                     onClicked: panel.closeRequested()
                 }
                 ColumnLayout {
@@ -133,7 +133,7 @@ Rectangle {
             }
 
             // Rank and peak.
-            Card {
+            Item {
                 Layout.fillWidth: true
                 Layout.leftMargin: 16
                 Layout.rightMargin: 16
@@ -161,7 +161,7 @@ Rectangle {
             }
 
             // Stats.
-            Card {
+            Item {
                 Layout.fillWidth: true
                 Layout.leftMargin: 16
                 Layout.rightMargin: 16

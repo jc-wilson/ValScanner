@@ -9,12 +9,12 @@ Button {
     property bool compact: false
     property bool busy: false
 
-    readonly property color fg: kind === "primary" || kind === "danger" ? "#ffffff" : Theme.text
+    readonly property color fg: kind === "primary" ? Theme.sidebar : kind === "danger" ? Theme.danger : Theme.text
     readonly property color base: kind === "primary" ? Theme.accent
-                                 : kind === "danger" ? Theme.danger
+                                 : kind === "danger" ? "transparent"
                                  : kind === "ghost" ? "transparent" : Theme.card
     readonly property color hoverColour: kind === "primary" ? Theme.accentHover
-                                        : kind === "danger" ? Qt.lighter(Theme.danger, 1.12)
+                                        : kind === "danger" ? Theme.dangerSoft
                                         : Theme.cardHover
 
     implicitHeight: compact ? 32 : 38
@@ -22,7 +22,7 @@ Button {
     rightPadding: compact ? 10 : 14
     hoverEnabled: true
     font.pixelSize: compact ? Theme.fontSmall + 1 : Theme.fontBody
-    font.weight: Font.DemiBold
+    font.weight: kind === "primary" ? Font.Bold : Font.DemiBold
 
     contentItem: Item {
         implicitWidth: row.implicitWidth

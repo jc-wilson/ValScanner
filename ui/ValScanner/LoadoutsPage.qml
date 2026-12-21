@@ -30,12 +30,14 @@ Item {
 
     RowLayout {
         anchors.fill: parent
-        anchors.margins: 20
-        spacing: 16
+        anchors.leftMargin: 24
+        spacing: 24
 
         ColumnLayout {
             Layout.fillWidth: true
             Layout.preferredWidth: 1
+            Layout.topMargin: 18
+            Layout.bottomMargin: 18
             Layout.fillHeight: true
             spacing: 14
 
@@ -86,7 +88,7 @@ Item {
                         height: 36
                         highlighted: presetBox.highlightedIndex === index
                         contentItem: Text { text: presetItem.modelData; color: Theme.text; font.pixelSize: Theme.fontBody; verticalAlignment: Text.AlignVCenter }
-                        background: Rectangle { radius: 8; color: presetItem.highlighted ? Theme.cardHover : "transparent" }
+                        background: Rectangle { radius: Theme.radius; color: presetItem.highlighted ? Theme.cardHover : "transparent" }
                     }
                 }
                 AppButton { iconName: "plus"; text: page.width < 1200 ? "New" : "New preset"; enabled: backend.loadoutState === "ready"; onClicked: newPreset.open() }
@@ -99,12 +101,12 @@ Item {
                     onClicked: deleteConfirm.open()
                 }
                 Item { Layout.fillWidth: true }
-                Text {
-                    visible: backend.loadoutDirty
-                    text: "Unsaved changes"
-                    color: Theme.warning
-                    font.pixelSize: Theme.fontSmall + 1
-                }
+            }
+            Text {
+                visible: backend.loadoutDirty
+                text: "Unsaved changes"
+                color: Theme.warning
+                font.pixelSize: Theme.fontSmall + 1
             }
 
             // Weapon grid / states.
@@ -140,9 +142,9 @@ Item {
                     id: weaponGrid
                     width: gridFlick.width
                     height: gridFlick.contentHeight
-                    columns: Math.max(3, Math.min(7, Math.floor(width / 175)))
-                    rowSpacing: 10
-                    columnSpacing: 10
+                    columns: width >= 950 ? 7 : Math.max(3, Math.floor(width / 150))
+                    rowSpacing: 1
+                    columnSpacing: 1
                     Repeater {
                         model: backend.loadoutTiles
                         delegate: AbstractButton {
@@ -150,36 +152,47 @@ Item {
                             required property var modelData
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            Layout.minimumHeight: 96
+                            Layout.minimumHeight: 128
                             hoverEnabled: true
                             onClicked: page.selectedWeapon = modelData.weapon
                             readonly property bool active: page.selectedWeapon === modelData.weapon
                             background: Rectangle {
-                                radius: Theme.radius
-                                color: weaponTile.active ? Theme.cardActive : weaponTile.hovered ? Theme.cardHover : Theme.card
-                                border.width: weaponTile.active ? 2 : 1
-                                border.color: weaponTile.active ? Theme.accent : Theme.border
+                                color: weaponTile.active ? Theme.cardActive : weaponTile.hovered ? Theme.cardHover : Theme.panel
+                                Rectangle {
+                                    visible: weaponTile.active
+                                    width: parent.width
+                                    height: 3
+                                    color: Theme.accent
+                                }
                             }
                             contentItem: Item {
                                 Text {
                                     anchors.left: parent.left
                                     anchors.top: parent.top
-                                    anchors.margins: 6
+                                    anchors.margins: 10
                                     text: weaponTile.modelData.weapon
-                                    color: Theme.text
+                                    color: weaponTile.active ? Theme.accent : Theme.text
                                     font.pixelSize: Theme.fontBody
                                     font.weight: Font.Bold
                                 }
                                 Image {
                                     anchors.fill: parent
-                                    anchors.topMargin: 28
-                                    anchors.bottomMargin: 22
+                                    anchors.topMargin: 36
+                                    anchors.bottomMargin: 32
                                     anchors.leftMargin: 8
                                     anchors.rightMargin: 8
+                                    id: weaponArt
                                     source: weaponTile.modelData.image
                                     sourceSize: Qt.size(360, 160)
                                     fillMode: Image.PreserveAspectFit
                                     asynchronous: true
+                                }
+                                Icon {
+                                    visible: !weaponArt.source.toString() || weaponArt.status === Image.Error
+                                    anchors.centerIn: parent
+                                    name: weaponTile.modelData.weapon === "Knife" ? "swords" : "gun"
+                                    color: Theme.textMuted
+                                    size: 34
                                 }
                                 Image {
                                     visible: weaponTile.modelData.buddyImage !== ""
@@ -194,8 +207,8 @@ Item {
                                 Text {
                                     anchors.right: parent.right
                                     anchors.bottom: parent.bottom
-                                    anchors.margins: 6
-                                    width: parent.width - 40
+                                    anchors.margins: 10
+                                    width: parent.width - (weaponTile.modelData.buddyImage ? 42 : 20)
                                     horizontalAlignment: Text.AlignRight
                                     text: weaponTile.modelData.name
                                     color: Theme.textMuted
@@ -214,9 +227,7 @@ Item {
         Rectangle {
             Layout.preferredWidth: Math.min(380, Math.max(300, page.width * 0.32))
             Layout.fillHeight: true
-            radius: Theme.radiusLarge
             color: Theme.panel
-            border.color: Theme.border
             clip: true
 
             ColumnLayout {
@@ -228,7 +239,7 @@ Item {
                 Text {
                     text: page.selectedTile ? page.selectedTile.name : ""
                     color: Theme.text
-                    font.pixelSize: 24
+                    font.pixelSize: 26
                     font.weight: Font.Bold
                     wrapMode: Text.WordWrap
                     Layout.fillWidth: true
@@ -236,8 +247,7 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 130
-                    radius: Theme.radius
-                    color: Theme.card
+                    color: "transparent"
                     Image {
                         anchors.fill: parent
                         anchors.margins: 14
@@ -265,7 +275,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
-                    spacing: 6
+                    spacing: 0
                     model: page.variantsFor ? page.variantList : page.ownedList
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
@@ -285,9 +295,8 @@ Item {
                             }
                         }
                         background: Rectangle {
-                            radius: Theme.radius
-                            color: skinRow.equipped ? Theme.cardActive : skinRow.hovered ? Theme.cardHover : Theme.card
-                            border.color: skinRow.equipped ? Theme.accent : Theme.border
+                            color: skinRow.equipped ? Theme.cardActive : skinRow.hovered ? Theme.cardHover : "transparent"
+                            Rectangle { width: parent.width; height: 1; color: Theme.border }
                         }
                         contentItem: RowLayout {
                             spacing: 10
@@ -326,17 +335,18 @@ Item {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 8
-                    AppButton { visible: backend.loadoutDirty; text: "Discard"; onClicked: backend.discardLoadoutChanges() }
+                    AppButton { visible: backend.loadoutDirty; compact: true; text: "Discard"; onClicked: backend.discardLoadoutChanges() }
                     AppButton {
                         visible: backend.currentPreset !== "Current Loadout"
-                        iconName: "save"
-                        text: "Save preset"
+                        compact: true
+                        text: page.width < 1150 ? "Save" : "Save preset"
                         enabled: backend.loadoutDirty
                         onClicked: backend.savePreset()
                     }
                     Item { Layout.fillWidth: true }
                     AppButton {
                         kind: "primary"
+                        compact: backend.currentPreset !== "Current Loadout"
                         text: "Apply in game"
                         enabled: backend.loadoutState === "ready"
                         onClicked: backend.applyLoadout()

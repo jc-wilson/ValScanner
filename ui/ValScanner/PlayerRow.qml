@@ -12,14 +12,21 @@ Rectangle {
 
     readonly property var p: modelData
     implicitHeight: 62
-    radius: 8
     color: selected ? Theme.cardActive
          : hover.hovered ? Theme.cardHover
          : p.flagged ? "#26161d"
-         : p.isSelf ? "#141f33" : "transparent"
+         : p.isSelf ? Theme.card : "transparent"
     border.width: selected ? 1 : 0
     border.color: Theme.accent
 
+    Rectangle {
+        visible: !row.selected
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: 1
+        color: Theme.border
+        opacity: 0.55
+    }
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
     TapHandler { onTapped: row.activated() }
 
@@ -56,7 +63,7 @@ Rectangle {
         Item {
             Layout.preferredWidth: 44
             Layout.preferredHeight: 44
-            Rectangle { anchors.fill: parent; radius: 8; color: Theme.panel }
+            Rectangle { anchors.fill: parent; color: "transparent" }
             Image {
                 anchors.fill: parent
                 source: row.p.agentIcon
@@ -98,7 +105,7 @@ Rectangle {
                 Text {
                     text: row.p.name
                     color: row.p.nameHidden ? Theme.textDim : Theme.text
-                    font.pixelSize: Theme.fontBody + 1
+                    font.pixelSize: Theme.fontBody + 2
                     font.weight: Font.DemiBold
                     elide: Text.ElideRight
                     Layout.fillWidth: true
@@ -192,7 +199,7 @@ Rectangle {
                             width: parent.width * row.p.rrProgress
                             height: parent.height
                             radius: 2
-                            color: Theme.accent
+                            color: Theme.textDim
                         }
                     }
                     Text { text: row.p.rr + " RR"; color: Theme.textMuted; font.pixelSize: Theme.fontSmall - 1 }
@@ -231,7 +238,7 @@ Rectangle {
                 delegate: Pill {
                     required property var modelData
                     text: (modelData > 0 ? "+" : "") + modelData
-                    bg: modelData > 0 ? "#173a2e" : modelData < 0 ? "#3d1a22" : Theme.cardHover
+                    bg: "transparent"
                     fg: modelData > 0 ? Theme.success : modelData < 0 ? Theme.danger : Theme.textDim
                     implicitWidth: 32
                 }

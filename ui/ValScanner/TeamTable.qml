@@ -32,20 +32,19 @@ ColumnLayout {
     readonly property bool showGames: width > 940
     readonly property bool showWl: width > 880
 
-    spacing: 4
+    spacing: 0
 
     RowLayout {
         Layout.fillWidth: true
         Layout.fillHeight: false
         Layout.bottomMargin: 4
         spacing: 10
-        Rectangle { Layout.preferredWidth: 4; Layout.preferredHeight: 20; radius: 2; color: tableRoot.accentColour }
-        Text { text: tableRoot.title; color: Theme.text; font.pixelSize: Theme.fontLarge + 1; font.weight: Font.Bold }
+        Text { text: tableRoot.title; color: Theme.text; font.pixelSize: Theme.fontLarge + 4; font.weight: Font.Bold }
         Pill {
             visible: tableRoot.side !== ""
             text: tableRoot.side.toUpperCase()
-            bg: tableRoot.side === "Attack" ? Theme.dangerSoft : Theme.accentSoft
-            fg: tableRoot.side === "Attack" ? Theme.danger : Theme.accentHover
+            bg: "transparent"
+            fg: tableRoot.accentColour
             fontSize: 11
             implicitHeight: 22
             HoverHandler { id: sideHover }
@@ -67,8 +66,8 @@ ColumnLayout {
     Rectangle {
         Layout.fillWidth: true
         implicitHeight: 30
-        radius: 8
-        color: Theme.panel
+        color: "transparent"
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.borderStrong }
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: 8

@@ -31,17 +31,17 @@ Item {
             spacing: 16
 
             // Header: page title, map and actions.
-            Card {
+            Item {
                 Layout.fillWidth: true
-                implicitHeight: 96
+                implicitHeight: page.height < 800 ? 64 : 84
                 clip: true
                 Image {
                     id: mapBanner
                     anchors.left: parent.left
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
-                    anchors.margins: 1
-                    width: visible ? 230 : 0
+                    anchors.margins: 0
+                    width: visible ? Math.min(300, parent.width * 0.22) : 0
                     visible: backend.mapImage !== ""
                     source: backend.mapImage
                     fillMode: Image.PreserveAspectCrop
@@ -51,14 +51,14 @@ Item {
                         gradient: Gradient {
                             orientation: Gradient.Horizontal
                             GradientStop { position: 0.55; color: "transparent" }
-                            GradientStop { position: 1.0; color: Theme.card }
+                            GradientStop { position: 1.0; color: Theme.bg }
                         }
                     }
                 }
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: mapBanner.visible ? mapBanner.width + 4 : 20
-                    anchors.rightMargin: 16
+                    anchors.leftMargin: mapBanner.visible ? mapBanner.width + 4 : 0
+                    anchors.rightMargin: 0
                     spacing: 10
                     ColumnLayout {
                         Layout.fillWidth: true
@@ -66,6 +66,8 @@ Item {
                         Text {
                             text: backend.mapName || (page.hasPlayers ? "Live Match" : "Waiting for a match")
                             color: Theme.text
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
                             font.pixelSize: Theme.fontTitle
                             font.weight: Font.Bold
                         }
@@ -102,7 +104,7 @@ Item {
                         Layout.fillHeight: true
                         title: backend.allyTitle
                         side: backend.allySide
-                        accentColour: Theme.accent
+                        accentColour: Theme.success
                         players: backend.allyPlayers
                         selectedPuuid: page.selectedPuuid
                         onPlayerClicked: (puuid) => page.selectedPuuid = (page.selectedPuuid === puuid ? "" : puuid)

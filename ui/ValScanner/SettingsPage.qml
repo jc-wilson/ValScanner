@@ -5,33 +5,33 @@ import QtQuick.Layouts
 Item {
     id: page
 
-    component Section: Card {
-        id: sectionCard
+    component Section: ColumnLayout {
+        id: section
         property string title
         property string subtitle: ""
         default property alias rows: rowsColumn.data
         Layout.fillWidth: true
-        implicitHeight: sectionColumn.implicitHeight + 40
+        spacing: 4
+
         ColumnLayout {
-            id: sectionColumn
-            anchors.fill: parent
-            anchors.margins: 20
-            spacing: 4
-            RowLayout {
-                spacing: 10
-                Rectangle { Layout.preferredWidth: 4; Layout.preferredHeight: 22; radius: 2; color: Theme.accent }
-                Text { text: sectionCard.title; color: Theme.text; font.pixelSize: Theme.fontLarge + 2; font.weight: Font.Bold }
+            Layout.fillWidth: true
+            spacing: 3
+            Text {
+                text: section.title
+                color: Theme.text
+                font.pixelSize: 21
+                font.weight: Font.Bold
             }
             Text {
-                visible: sectionCard.subtitle !== ""
-                text: sectionCard.subtitle
+                visible: section.subtitle !== ""
+                text: section.subtitle
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
                 color: Theme.textMuted
                 font.pixelSize: Theme.fontBody
-                Layout.leftMargin: 14
-                Layout.bottomMargin: 6
             }
-            ColumnLayout { id: rowsColumn; Layout.fillWidth: true; spacing: 0 }
         }
+        ColumnLayout { id: rowsColumn; Layout.fillWidth: true; spacing: 0 }
     }
 
     Flickable {
@@ -45,14 +45,14 @@ Item {
 
         ColumnLayout {
             id: column
-            width: Math.min(flick.width, 980)
-            spacing: 16
+            width: Math.min(flick.width - 12, 980)
+            spacing: flick.height < 660 ? 14 : 24
 
             Text { text: "Settings"; color: Theme.text; font.pixelSize: Theme.fontTitle; font.weight: Font.Bold }
 
             Section {
                 title: "Social"
-                subtitle: "Features that need party detection."
+                subtitle: "Appear Offline and Queue Snipe require party detection."
 
                 SettingRow {
                     title: "Party detection"
@@ -66,7 +66,7 @@ Item {
                 }
                 SettingRow {
                     title: "Appear Offline"
-                    description: "Friends see you as offline in Valorant. Takes effect straight away, and an \"Offline\" entry shows in your friends list while it's on."
+                    description: "You appear offline to friends immediately. An \"Offline\" entry appears in your friends list."
                     dimmed: !backend.partyDetection
                     Toggle { enabled: backend.partyDetection; checked: backend.appearOffline; onToggled: backend.setAppearOffline(checked) }
                 }
@@ -91,12 +91,12 @@ Item {
                 title: "Appearance"
                 SettingRow {
                     title: "Theme"
-                    description: "Dark. More themes may come back later."
+                    description: "Dark"
                     Row {
                         spacing: 6
                         Repeater {
                             model: [Theme.bg, Theme.panel, Theme.card, Theme.accent]
-                            delegate: Rectangle { required property color modelData; width: 22; height: 22; radius: 6; color: modelData; border.color: Theme.borderStrong }
+                            delegate: Rectangle { required property color modelData; width: 22; height: 22; radius: Theme.radius; color: modelData; border.color: Theme.borderStrong }
                         }
                     }
                 }

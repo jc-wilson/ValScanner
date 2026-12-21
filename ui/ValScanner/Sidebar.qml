@@ -8,7 +8,7 @@ Rectangle {
     property string logoSource: ""
     signal navigate(int index)
 
-    implicitWidth: 232
+    implicitWidth: 210
     color: Theme.sidebar
 
     Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.border }
@@ -22,7 +22,7 @@ Rectangle {
             Layout.leftMargin: 6
             Layout.topMargin: 6
             Layout.bottomMargin: 18
-            spacing: 10
+            spacing: 7
             Image {
                 source: root.logoSource
                 sourceSize: Qt.size(64, 64)
@@ -37,12 +37,12 @@ Rectangle {
                 font.pixelSize: 19
                 font.weight: Font.Bold
             }
-            Pill {
+            Text {
                 visible: backend.demoMode
                 text: "DEMO"
-                bg: Theme.accentSoft
-                fg: Theme.accentHover
-                fontSize: 10
+                color: Theme.textMuted
+                font.pixelSize: 10
+                font.weight: Font.Bold
             }
         }
 
@@ -63,20 +63,26 @@ Rectangle {
                 hoverEnabled: true
                 onClicked: root.navigate(index)
                 background: Rectangle {
-                    radius: Theme.radius
-                    color: navButton.active ? Theme.accent : navButton.hovered ? Theme.card : "transparent"
+                    color: navButton.hovered ? Theme.card : "transparent"
+                    Rectangle {
+                        visible: navButton.active
+                        width: 3
+                        height: 24
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: Theme.accent
+                    }
                 }
                 contentItem: RowLayout {
                     spacing: 12
                     Icon {
                         Layout.leftMargin: 12
                         name: navButton.modelData.icon
-                        color: navButton.active ? "#ffffff" : Theme.textDim
-                        size: 19
+                        color: navButton.active ? Theme.accent : Theme.textDim
+                        size: 20
                     }
                     Text {
                         text: navButton.modelData.label
-                        color: navButton.active ? "#ffffff" : Theme.textDim
+                        color: navButton.active ? Theme.accent : Theme.textDim
                         font.pixelSize: Theme.fontBody + 1
                         font.weight: navButton.active ? Font.DemiBold : Font.Medium
                         Layout.fillWidth: true
@@ -88,12 +94,10 @@ Rectangle {
         Item { Layout.fillHeight: true }
 
         // Connection + status at the bottom.
-        Rectangle {
+        Item {
             Layout.fillWidth: true
             implicitHeight: statusColumn.implicitHeight + 24
-            radius: Theme.radius
-            color: Theme.panel
-            border.color: Theme.border
+            Rectangle { width: parent.width; height: 1; color: Theme.border }
             ColumnLayout {
                 id: statusColumn
                 anchors.fill: parent

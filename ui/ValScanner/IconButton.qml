@@ -21,7 +21,7 @@ AbstractButton {
         }
     }
     background: Rectangle {
-        radius: 8
+        radius: Theme.radius
         color: control.down ? Theme.cardActive : control.hovered ? Theme.cardHover : "transparent"
     }
     ToolTip.visible: hovered && tip !== ""

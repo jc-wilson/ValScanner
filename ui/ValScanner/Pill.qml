@@ -1,6 +1,6 @@
 import QtQuick
 
-// Small rounded label, e.g. "+24" RR change or "YOU".
+// Compact status or rating label.
 Rectangle {
     id: root
     property alias text: label.text
@@ -9,7 +9,7 @@ Rectangle {
     property int fontSize: Theme.fontSmall
     implicitWidth: Math.max(height, label.implicitWidth + 12)
     implicitHeight: 20
-    radius: height / 2
+    radius: Theme.radius
     color: bg
     Text {
         id: label

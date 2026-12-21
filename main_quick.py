@@ -16,7 +16,7 @@ if __package__ in (None, ""):
 
 import qasync
 from PySide6.QtCore import Q_ARG, QMetaObject, QUrl
-from PySide6.QtGui import QFontDatabase, QFont, QGuiApplication, QIcon
+from PySide6.QtGui import QFont, QGuiApplication, QIcon
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
@@ -67,14 +67,6 @@ def create_activation_server(server_name, on_activate):
 
     server.newConnection.connect(handle)
     return server
-
-
-def load_fonts():
-    for name in ("Inter-UI-Regular.otf",):
-        font_id = QFontDatabase.addApplicationFont(resource_path(os.path.join("assets", "fonts", name)))
-        families = QFontDatabase.applicationFontFamilies(font_id)
-        if families:
-            QGuiApplication.setFont(QFont(families[0], 10))
 
 
 def place_window(root, app):
@@ -192,7 +184,7 @@ def main():
     if not args.shots and notify_existing_instance(instance_key):
         return 0
 
-    load_fonts()
+    app.setFont(QFont("Segoe UI", 10))
     loop = qasync.QEventLoop(app)
     asyncio.set_event_loop(loop)
 
