@@ -1,10 +1,12 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 
 // A titled list of players with column headers. Columns hide as it narrows.
 ColumnLayout {
     id: tableRoot
     property string title
+    property string side: ""   // "Attack" / "Defense" starting side
     property var players: []
     property color accentColour: Theme.accent
     property string selectedPuuid: ""
@@ -34,10 +36,22 @@ ColumnLayout {
 
     RowLayout {
         Layout.fillWidth: true
+        Layout.fillHeight: false
         Layout.bottomMargin: 4
         spacing: 10
         Rectangle { Layout.preferredWidth: 4; Layout.preferredHeight: 20; radius: 2; color: tableRoot.accentColour }
         Text { text: tableRoot.title; color: Theme.text; font.pixelSize: Theme.fontLarge + 1; font.weight: Font.Bold }
+        Pill {
+            visible: tableRoot.side !== ""
+            text: tableRoot.side.toUpperCase()
+            bg: tableRoot.side === "Attack" ? Theme.dangerSoft : Theme.accentSoft
+            fg: tableRoot.side === "Attack" ? Theme.danger : Theme.accentHover
+            fontSize: 11
+            implicitHeight: 22
+            HoverHandler { id: sideHover }
+            ToolTip.visible: sideHover.hovered
+            ToolTip.text: "Starting side"
+        }
         Item { Layout.fillWidth: true }
         Text { text: tableRoot.players.length + (tableRoot.players.length === 1 ? " player" : " players"); color: Theme.textMuted; font.pixelSize: Theme.fontSmall + 1 }
     }
@@ -82,6 +96,10 @@ ColumnLayout {
         model: tableRoot.players
         delegate: PlayerRow {
             Layout.fillWidth: true
+            // Rows grow to fill the window; below the minimum the list scrolls.
+            Layout.fillHeight: true
+            Layout.minimumHeight: 56
+            Layout.maximumHeight: 110
             table: tableRoot
             selected: modelData.puuid === tableRoot.selectedPuuid
             onActivated: tableRoot.playerClicked(modelData.puuid)

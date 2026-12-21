@@ -207,4 +207,15 @@ def split_teams(frontend_data, self_puuid=None, game_mode=""):
         return blue, red, "Your team", "Enemy team"
     if self_team == "Red":
         return red, blue, "Your team", "Enemy team"
-    return red, blue, "Defenders", "Attackers"
+    return red, blue, "Team 1", "Team 2"
+
+
+# Same mapping as the old UI's labels: Red starts on defense, Blue on attack.
+STARTING_SIDES = {"Red": "Defense", "Blue": "Attack"}
+
+
+def starting_side(players, game_mode=""):
+    """'Defense' / 'Attack' for a team list, or '' when it doesn't apply."""
+    if str(game_mode) == "Deathmatch" or not players:
+        return ""
+    return STARTING_SIDES.get(str(players[0].get("team") or ""), "")

@@ -87,7 +87,7 @@ Item {
                 id: listFlick
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                contentHeight: teams.implicitHeight
+                contentHeight: teams.height
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
@@ -95,10 +95,13 @@ Item {
                 ColumnLayout {
                     id: teams
                     width: listFlick.width
+                    height: Math.max(listFlick.height, implicitHeight)
                     spacing: 22
                     TeamTable {
                         Layout.fillWidth: true
+                        Layout.fillHeight: true
                         title: backend.allyTitle
+                        side: backend.allySide
                         accentColour: Theme.accent
                         players: backend.allyPlayers
                         selectedPuuid: page.selectedPuuid
@@ -106,7 +109,9 @@ Item {
                     }
                     TeamTable {
                         Layout.fillWidth: true
+                        Layout.fillHeight: true
                         title: backend.enemyTitle
+                        side: backend.enemySide
                         accentColour: Theme.danger
                         players: backend.enemyPlayers
                         selectedPuuid: page.selectedPuuid

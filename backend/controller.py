@@ -19,7 +19,7 @@ from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 
 from backend import assets, loadouts
-from backend.players import build_row, player_skins, split_teams
+from backend.players import build_row, player_skins, split_teams, starting_side
 from core.agent_selection import AGENT_NAMES, ROLE_AGENTS, SELECTION_TOKENS, normalize_random_selections, random_agent_pool
 from core.api_client import ValoRank
 from core.app_state import (
@@ -169,6 +169,7 @@ class AppController(QObject):
         self._loading_progress = 0.0
         self._ally_players, self._enemy_players = [], []
         self._ally_title, self._enemy_title = "Your team", "Enemy team"
+        self._ally_side, self._enemy_side = "", ""
         self._game_mode, self._server = "", ""
         self._map_name, self._map_image = "", ""
         self._refreshing = False
@@ -274,6 +275,8 @@ class AppController(QObject):
     enemyPlayers = _prop("QVariantList", "_enemy_players", playersChanged)
     allyTitle = _prop(str, "_ally_title", playersChanged)
     enemyTitle = _prop(str, "_enemy_title", playersChanged)
+    allySide = _prop(str, "_ally_side", playersChanged)
+    enemySide = _prop(str, "_enemy_side", playersChanged)
     gameMode = _prop(str, "_game_mode", matchInfoChanged)
     server = _prop(str, "_server", matchInfoChanged)
     mapName = _prop(str, "_map_name", matchInfoChanged)
@@ -582,6 +585,8 @@ class AppController(QObject):
         self._ally_players = [row(p) for p in ally]
         self._enemy_players = [row(p) for p in enemy]
         self._ally_title, self._enemy_title = ally_title, enemy_title
+        self._ally_side = starting_side(ally, self._game_mode)
+        self._enemy_side = starting_side(enemy, self._game_mode)
         self.matchInfoChanged.emit()
         self.playersChanged.emit()
 

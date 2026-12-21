@@ -2,7 +2,7 @@
 
 import unittest
 
-from backend.players import build_row, split_teams, stat_band, player_skins, clipboard_name
+from backend.players import build_row, split_teams, stat_band, player_skins, clipboard_name, starting_side
 from core.demo_data import build_demo_match
 
 
@@ -53,6 +53,13 @@ class SplitTests(unittest.TestCase):
         self.assertEqual(ally_title, "Your team")
         self.assertIn(me, [p["puuid"] for p in ally])
         self.assertEqual(len(ally) + len(enemy), 10)
+
+    def test_starting_sides_match_old_ui(self):
+        players, _, me = build_demo_match(seed=7)
+        ally, enemy, _, _ = split_teams(players, me)
+        self.assertEqual(starting_side(ally), "Defense")   # demo puts you on Red
+        self.assertEqual(starting_side(enemy), "Attack")
+        self.assertEqual(starting_side(ally, "Deathmatch"), "")
 
     def test_deathmatch_alternates(self):
         players, _, me = build_demo_match(seed=7)
