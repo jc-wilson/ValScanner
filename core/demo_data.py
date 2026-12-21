@@ -29,7 +29,7 @@ _RANKS = [
 _PEAK_ACTS = ["E9A3", "E9A1", "E8A3", "V25A6", "V26A1", "V26A2"]
 _NAMES = [
     ("Wilson", "EUW"), ("Moss", "0001"), ("echo", "fps"), ("Vex", "kj"),
-    ("lune", "7777"), ("nova", "raze"), ("drift", "camr"), ("frost", "ice"),
+    ("lune", "7777"), ("nova", "raze"), ("Sixteen Char Nam", "12345"), ("frost", "ice"),
     ("rain", "2003"), ("Kairo", "bang"),
 ]
 _MODES = ["Competitive", "Unrated", "Swiftplay"]

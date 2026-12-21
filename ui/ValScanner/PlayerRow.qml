@@ -86,6 +86,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.preferredWidth: 1
             Layout.minimumWidth: 160
+            clip: true
             spacing: 2
             RowLayout {
                 spacing: 6
@@ -96,15 +97,20 @@ Rectangle {
                     font.pixelSize: Theme.fontBody + 1
                     font.weight: Font.DemiBold
                     elide: Text.ElideRight
-                    Layout.maximumWidth: 200
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: implicitWidth
+                    Layout.minimumWidth: 40
                 }
                 Text {
                     visible: row.p.tag !== ""
                     text: "#" + row.p.tag
                     color: Theme.textMuted
                     font.pixelSize: Theme.fontSmall + 1
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: implicitWidth
+                    Layout.minimumWidth: 20
                 }
-                Pill { visible: row.p.isSelf; text: "YOU"; bg: Theme.accentSoft; fg: Theme.accentHover; fontSize: 10; implicitHeight: 17 }
                 Icon {
                     visible: row.p.flagged
                     name: "flag"; color: Theme.danger; size: 14
@@ -146,7 +152,9 @@ Rectangle {
 
         // Current rank.
         RowLayout {
+            Layout.fillWidth: false
             Layout.preferredWidth: row.table.rankWidth
+            Layout.maximumWidth: row.table.rankWidth
             spacing: 10
             Image {
                 source: row.p.rankIcon
@@ -189,7 +197,9 @@ Rectangle {
         // Peak rank.
         RowLayout {
             visible: row.table.showPeak
+            Layout.fillWidth: false
             Layout.preferredWidth: row.table.peakWidth
+            Layout.maximumWidth: row.table.peakWidth
             spacing: 8
             Image {
                 source: row.p.peakRankIcon

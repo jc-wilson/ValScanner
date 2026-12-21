@@ -563,6 +563,9 @@ class AppController(QObject):
         self.valo_rank.frontend_data = frontend_data
         self.valo_rank.gs = gs
         self.puuid = self_puuid
+        # Show a player icon next to your name so its layout can be checked.
+        logo = assets._file_url(get_external_path(os.path.join("assets", "logoone.png")))
+        self._player_icon_rules = {str(self_puuid).lower(): {"icon": logo, "tooltip": "ValScanner"}} if logo else {}
         demo_map = random.choice(list(MAP_SECTION_MAPS["Competitive"]))
         info = assets.map_info(demo_map)
         self._map_name = info["name"] or MAP_DISPLAY_NAMES.get(demo_map, "")
