@@ -233,7 +233,7 @@ ApplicationWindow {
         id: backgroundDialog
         property bool hideAfter: false
         function showFor(running) {
-            message = "ValScanner will stay in the background until " + running + " exits, so Riot social features keep working."
+            message = "ValScanner will stay in the background until " + running + " exits, so Riot social features keep working.<br><br>You can reopen it from the icons next to the Windows clock."
             hideAfter = true
             open()
         }

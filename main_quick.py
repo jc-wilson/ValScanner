@@ -16,13 +16,15 @@ if __package__ in (None, ""):
 
 import qasync
 from PySide6.QtCore import Q_ARG, QMetaObject, QUrl
-from PySide6.QtGui import QFont, QGuiApplication, QIcon
+from PySide6.QtGui import QFont, QIcon
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
+from PySide6.QtWidgets import QApplication
 
 from backend.controller import AppController
 from backend.icons import IconProvider, resource_path
+from backend.tray import BackgroundTray
 from core.app_identity import APP_ICON_PATH, APP_INSTANCE_KEY, APP_NAME
 from core.resource_cache import seed_runtime_resources
 from core.valorant_api_cache import refresh_valorant_api_jsons
@@ -168,7 +170,7 @@ def main():
                     pass
         redirect_output(os.path.join(args.shots, "run.log"))
     QQuickStyle.setStyle("Basic")
-    app = QGuiApplication(sys.argv)
+    app = QApplication(sys.argv)    # the tray icon and its menu need the Widgets application
     app.setApplicationName(APP_NAME)
     app.setApplicationDisplayName(APP_NAME)
     app.setOrganizationName(APP_NAME)
@@ -205,8 +207,16 @@ def main():
         loop.run_until_complete(refresh_valorant_api_jsons())
 
     controller = AppController(demo=args.demo, capture=args.capture)
-    if activation_server is not None:
-        controller.on_final_shutdown = activation_server.close
+    tray = BackgroundTray(icon_path, controller.restore_from_activation, controller.quit_from_background)
+    controller.backgroundHoldStarted.connect(tray.show)
+    controller.showWindowRequested.connect(tray.hide)
+
+    def on_final_shutdown():
+        tray.hide()     # Windows leaves a dead icon behind otherwise
+        if activation_server is not None:
+            activation_server.close()
+
+    controller.on_final_shutdown = on_final_shutdown
     engine = QQmlApplicationEngine()
     engine.warnings.connect(lambda warnings: [print("QML:", w.toString(), flush=True) for w in warnings])
     engine.addImageProvider("icons", IconProvider())

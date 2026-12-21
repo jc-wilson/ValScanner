@@ -46,7 +46,7 @@ class Flow:
 
 for name in ("_spawn", "start", "_start", "_connect", "_ask_restart", "answerRestartPrompt",
              "_start_websocket_listener", "_active", "requestClose", "_request_close",
-             "_wait_for_background_shutdown", "restore_from_activation", "_finalize_shutdown"):
+             "_wait_for_background_shutdown", "quit_from_background", "restore_from_activation", "_finalize_shutdown"):
     setattr(Flow, name, AppController.__dict__[name])
 
 
@@ -190,6 +190,14 @@ class QuickLifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.running.clear()
         self.flow.requestClose()
         await until(lambda: self.exit.called)
+
+    async def test_quit_from_tray_exits_while_riot_is_still_open(self):
+        await self.in_background()
+        self.flow.quit_from_background()
+        await until(lambda: self.exit.called)
+        self.assertTrue(self.running)
+        self.service.stop.assert_awaited()
+        self.flow.on_final_shutdown.assert_called_once()
 
     async def test_closing_twice_only_closes_once(self):
         await self.started()

@@ -1101,6 +1101,10 @@ class AppController(QObject):
                 not self._active(self._start_task) or self._start_task.cancelling()):
             self._start_task = self._spawn(self._connect())
 
+    def quit_from_background(self):
+        """Tray menu: stop waiting for Riot Client and exit now."""
+        self._spawn(self._finalize_shutdown())
+
     async def _finalize_shutdown(self):
         if self._final_shutdown_started:
             return
