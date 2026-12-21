@@ -328,16 +328,17 @@ class AppController(QObject):
         self._spawn(self._start())
 
     async def _start(self):
-        if not self._demo:
-            self._spawn(self._check_for_updates())
-        await self._load_assets()
         if self._demo:
+            await self._load_assets()
             self._set_status("Demo mode: showing mock match data.")
             self._load_demo_match()
             self._riot_connected = True
             self.connectionChanged.emit()
             return
 
+        # Same order as the old UI: get Riot Client going first, images meanwhile.
+        self._spawn(self._check_for_updates())
+        self._spawn(self._load_assets())
         await self.startup_coordinator.ensure_riot_with_mitm()
         started = await self.startup_coordinator.initialize()
         if not started and self.startup_coordinator.restart_required:
@@ -370,6 +371,7 @@ class AppController(QObject):
         self.map_asset_uuids = discover_map_asset_uuids()
         self._rebuild_roster()
         self._rebuild_map_sections()
+        self._rebuild_players()
         self._set("_loading", False, self.loadingChanged)
 
     async def _load_map_metadata(self):
@@ -833,7 +835,10 @@ class AppController(QObject):
             maps = []
             for uuid in uuids:
                 info = assets.map_info(uuid)
-                selection = str(self._map_agent_selection.get(uuid, "") or "")
+                stored = str(self._map_agent_selection.get(uuid, "") or "")
+                # Agents are saved as agent UUIDs (same as the old UI); roles/Random as words.
+                selection = stored if stored in SELECTION_TOKENS else (self.uuid_handler.agent_converter(stored) or "") if stored else ""
+                selection = selection if isinstance(selection, str) else ""
                 maps.append({
                     "uuid": uuid,
                     "name": MAP_DISPLAY_NAMES.get(uuid) or info["name"] or uuid[:8],
@@ -848,7 +853,10 @@ class AppController(QObject):
 
     @Slot(str, str)
     def setMapSelection(self, map_uuid, value):
-        self._map_agent_selection[str(map_uuid)] = str(value or "")
+        value = str(value or "")
+        if value and value not in SELECTION_TOKENS:
+            value = self.uuid_handler.agent_converter_reversed(value) or ""
+        self._map_agent_selection[str(map_uuid)] = value if isinstance(value, str) else ""
         self._persist()
         self._rebuild_map_sections()
 
@@ -1074,20 +1082,19 @@ class AppController(QObject):
             return
         self._final_shutdown_started = True
         try:
-            await SharedSession.close()
-        except Exception:
-            pass
-        current = asyncio.current_task()
-        for task in list(self._tasks):
-            if task is not current and not task.done():
-                task.cancel()
-        self.party_tracker.unsubscribe(self._on_party_data_updated)
-        self.party_tracker.unsubscribe(self._queue_presence_callback)
-        self.queue_snipe_service.shutdown()
-        try:
-            await self.startup_coordinator.shutdown()
+            current = asyncio.current_task()
+            for task in list(self._tasks):
+                if task is not current and not task.done():
+                    task.cancel()
+            self.party_tracker.unsubscribe(self._on_party_data_updated)
+            self.party_tracker.unsubscribe(self._queue_presence_callback)
+            self.queue_snipe_service.shutdown()
+            await asyncio.wait_for(SharedSession.close(), 3)
+            if not self._demo:
+                await asyncio.wait_for(self.startup_coordinator.shutdown(), 8)
         except Exception as exc:
-            print(f"Shutdown error: {exc}")
-        app = QGuiApplication.instance()
-        if app is not None:
-            app.quit()
+            print(f"Shutdown error: {exc!r}")
+        finally:
+            app = QGuiApplication.instance()
+            if app is not None:
+                app.quit()

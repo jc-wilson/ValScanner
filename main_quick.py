@@ -23,7 +23,7 @@ from PySide6.QtQuickControls2 import QQuickStyle
 
 from backend.controller import AppController
 from backend.icons import IconProvider, resource_path
-from core.app_identity import APP_INSTANCE_KEY, APP_NAME
+from core.app_identity import APP_ICON_PATH, APP_INSTANCE_KEY, APP_NAME
 from core.resource_cache import seed_runtime_resources
 from core.valorant_api_cache import refresh_valorant_api_jsons
 
@@ -82,9 +82,21 @@ def file_url(relative_path):
     return QUrl.fromLocalFile(path).toString() if os.path.exists(path) else ""
 
 
+def redirect_output(path):
+    """Send stdout/stderr (including Qt and QML warnings) to a log file."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    log = open(path, "w", buffering=1, encoding="utf-8", errors="replace")
+    for stream, fd in ((sys.stdout, 1), (sys.stderr, 2)):
+        try:
+            stream.flush()
+            os.dup2(log.fileno(), fd)
+        except (OSError, ValueError, AttributeError):
+            pass
+    sys.stdout = sys.stderr = log
+
+
 async def take_screenshots(root, controller, directory):
-    """Save a PNG of each page/state, then quit. Used to review the UI quickly."""
-    os.makedirs(directory, exist_ok=True)
+    """Save a PNG of each page/state, then exit. Used to review the UI quickly."""
     while controller.loading:
         await asyncio.sleep(0.2)
     await asyncio.sleep(2.5)  # let remote images arrive
@@ -117,18 +129,29 @@ async def take_screenshots(root, controller, directory):
         QMetaObject.invokeMethod(root, "openDialog", Q_ARG("QVariant", dialog))
         await shot(f"06_dialog_{dialog}", wait=0.8)
         QMetaObject.invokeMethod(root, "closeDialogs")
-    print("[shots] done")
-    QGuiApplication.instance().quit()
+    print("[shots] done", flush=True)
+    os._exit(0)
 
 
 def main():
     args = parse_args(sys.argv[1:])
+    if args.shots:
+        if os.path.isdir(args.shots):
+            for name in os.listdir(args.shots):
+                try:
+                    os.remove(os.path.join(args.shots, name))
+                except OSError:
+                    pass
+        redirect_output(os.path.join(args.shots, "run.log"))
     QQuickStyle.setStyle("Basic")
     app = QGuiApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setApplicationDisplayName(APP_NAME)
     app.setOrganizationName(APP_NAME)
-    app.setWindowIcon(QIcon(resource_path(os.path.join("assets", "logoone.png"))))
+    icon_path = resource_path(APP_ICON_PATH)
+    if not os.path.exists(icon_path):
+        icon_path = resource_path(os.path.join("assets", "logoone.png"))
+    app.setWindowIcon(QIcon(icon_path))
     if sys.platform == "win32":
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_NAME)
@@ -147,6 +170,7 @@ def main():
 
     controller = AppController(demo=args.demo, capture=args.capture)
     engine = QQmlApplicationEngine()
+    engine.warnings.connect(lambda warnings: [print("QML:", w.toString(), flush=True) for w in warnings])
     engine.addImageProvider("icons", IconProvider())
     engine.addImportPath(resource_path("ui"))
     engine.rootContext().setContextProperty("backend", controller)
@@ -156,7 +180,7 @@ def main():
         return 1
     root = engine.rootObjects()[0]
     root.setProperty("title", f"{APP_NAME} (Demo)" if args.demo else APP_NAME)
-    root.setProperty("logoSource", file_url(os.path.join("assets", "logoone.png")))
+    root.setProperty("logoSource", file_url(APP_ICON_PATH) or file_url(os.path.join("assets", "logoone.png")))
 
     app.setQuitOnLastWindowClosed(False)
     activation_server = None
@@ -173,7 +197,10 @@ def main():
         loop.run_forever()
     if activation_server is not None:
         activation_server.close()
-    return 0
+    # Shutdown already ran (requestClose -> _finalize_shutdown). Leave now rather
+    # than wait on any worker thread that is still blocked on the network.
+    sys.stdout.flush()
+    os._exit(0)
 
 
 if __name__ == "__main__":

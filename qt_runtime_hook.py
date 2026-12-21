@@ -15,15 +15,18 @@ if "--verify-build" in sys.argv:
     report = Path(sys.executable).with_suffix(".verify.log")
     try:
         os.environ["QT_QPA_PLATFORM"] = "offscreen"
-        from PySide6.QtWidgets import QApplication, QDoubleSpinBox
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QGuiApplication, QIcon, QImage, QFontDatabase
         from PySide6.QtNetwork import QLocalServer
-        from PySide6.QtGui import QIcon, QImage, QFontDatabase
+        from PySide6.QtQml import QQmlComponent, QQmlEngine
+        from PySide6.QtQuickControls2 import QQuickStyle
         from core.app_identity import APP_NAME, APP_ICON_PATH
         from core.app_state import get_external_path
         from core.resource_cache import seed_runtime_resources, valid_metadata
         import tempfile
         assert Path(sys.executable).stem == APP_NAME, "Executable and bundled identity differ"
-        app = QApplication([])
+        QQuickStyle.setStyle("Basic")
+        app = QGuiApplication([])
         app.setApplicationName(APP_NAME)
         assert not QIcon(str(Path(sys._MEIPASS) / APP_ICON_PATH)).isNull(), "Bundled icon missing"
         for name in ("Random", "Duelist", "Initiator", "Controller", "Sentinel"):
@@ -37,8 +40,18 @@ if "--verify-build" in sys.argv:
         for path in (bundle / "assets" / "fonts").iterdir():
             if path.suffix.lower() in (".ttf", ".otf"):
                 assert QFontDatabase.addApplicationFont(str(path)) >= 0, f"Invalid font: {path.name}"
-        import qtawesome as qta
-        assert not qta.icon("fa6s.xmark").isNull(), "Font Awesome assets missing"
+        # The QML runtime, Controls, Layouts and our own module must all load.
+        assert (bundle / "ui" / "Main.qml").is_file(), "ui/Main.qml missing"
+        engine = QQmlEngine()
+        engine.addImportPath(str(bundle / "ui"))
+        component = QQmlComponent(engine)
+        component.setData(
+            b"import QtQuick\nimport QtQuick.Controls\nimport QtQuick.Layouts\nimport ValScanner\n"
+            b"Item { property color probe: Theme.bg; ColumnLayout { Button {} Card {} } }",
+            QUrl.fromLocalFile(str(bundle / "ui" / "verify.qml")),
+        )
+        created = component.create()
+        assert created is not None, "QML failed to load: " + "; ".join(e.toString() for e in component.errors())
         with tempfile.TemporaryDirectory(prefix=".verify-", dir=Path(sys.executable).parent) as seed_dir:
             assert Path(seed_dir).resolve().parent == Path(sys.executable).resolve().parent
             copied = seed_runtime_resources(base_path=seed_dir)
@@ -48,11 +61,7 @@ if "--verify-build" in sys.argv:
             assert list((Path(seed_dir) / "assets" / "maps").glob("*.png")), "Map images missing"
             assert list((Path(seed_dir) / "assets" / "ranks").glob("*.png")), "Rank images missing"
             assert seed_runtime_resources(base_path=seed_dir) == 0, "Valid caches were replaced"
-        field = QDoubleSpinBox()
-        field.setDecimals(2)
-        field.setValue(6.66)
-        assert field.value() == 6.66
-        report.write_text(f"PASS: {APP_NAME}: {len(images)} bundled images, fonts, five metadata files, first-run cache seeding, persistent loadout path, identity and Qt load.\n", encoding="utf-8")
+        report.write_text(f"PASS: {APP_NAME}: {len(images)} bundled images, fonts, QML UI, five metadata files, first-run cache seeding, persistent loadout path, identity and Qt load.\n", encoding="utf-8")
     except Exception:
         report.write_text(traceback.format_exc(), encoding="utf-8")
         raise SystemExit(1)

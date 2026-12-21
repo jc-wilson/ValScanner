@@ -23,12 +23,15 @@ def prepare_build():
     name = ''.join(secrets.choice(alphabet) for _ in range(16))
     stage = ROOT / 'build' / name
     stage.mkdir(parents=True, exist_ok=False)
-    for folder in ('core', 'frontend'):
+    for folder in ('core', 'frontend', 'backend'):
         target = stage / folder
         target.mkdir()
         for source in (ROOT / folder).iterdir():
             if source.suffix in ('.py', '.json') and source.name != '_build_identity.py':
                 shutil.copy2(source, target / source.name)
+    # The Qt Quick UI: entry point plus QML, qmldir and SVG icons.
+    shutil.copy2(ROOT / 'main_quick.py', stage / 'main_quick.py')
+    shutil.copytree(ROOT / 'ui', stage / 'ui', ignore=shutil.ignore_patterns('*.qmlc', '__pycache__'))
 
     (stage / 'core' / '_build_identity.py').write_text(
         f'APP_NAME = {name!r}\nCONTACT_ID = {str(uuid.uuid4())!r}\n',
@@ -151,14 +154,16 @@ def build(name, stage):
         '--workpath', str(stage / 'pyinstaller'), '--specpath', str(stage),
         '--runtime-hook', 'qt_runtime_hook.py', '--icon', 'app.ico',
         '--version-file', 'version.txt', '--add-data', 'assets;assets',
-        '--add-data', 'core/*.json;core', '--collect-data', 'qtawesome',
+        '--add-data', 'core/*.json;core', '--add-data', 'ui;ui',
         '--hidden-import', 'cryptography.hazmat.primitives.serialization.pkcs12',
         '--hidden-import', 'PySide6.QtNetwork',
+        '--hidden-import', 'PySide6.QtQml', '--hidden-import', 'PySide6.QtQuick',
+        '--hidden-import', 'PySide6.QtQuickControls2', '--hidden-import', 'PySide6.QtSvg',
     ]
     icu = windows / 'System32' / 'icuuc.dll'
     if icu.exists():
         command += ['--add-binary', f'{icu};.']
-    command.append('frontend/QApplication.py')
+    command.append('main_quick.py')
     subprocess.run(command, cwd=stage, env=env, check=True)
     executable = ROOT / 'dist' / f'{name}.exe'
     subprocess.run([str(executable), '--verify-build'], cwd=ROOT / 'dist',

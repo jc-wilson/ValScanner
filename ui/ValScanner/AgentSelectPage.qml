@@ -257,6 +257,8 @@ Item {
                                                 }
                                                 Text {
                                                     anchors.verticalCenter: parent.verticalCenter
+                                                    width: mapCard.width - 60
+                                                    elide: Text.ElideRight
                                                     text: mapCard.modelData.selection || "Not set"
                                                     color: mapCard.modelData.selection ? Theme.text : Theme.textMuted
                                                     font.pixelSize: Theme.fontBody
