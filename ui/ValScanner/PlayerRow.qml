@@ -132,7 +132,7 @@ Rectangle {
                 Row {
                     visible: row.p.coPlayCount > 0
                     spacing: 3
-                    Icon { name: "swords"; color: Theme.textDim; size: 14 }
+                    Icon { name: "together"; color: Theme.textDim; size: 14 }
                     Text { text: row.p.coPlayCount; color: Theme.textDim; font.pixelSize: Theme.fontSmall }
                     HoverHandler { id: coplayHover }
                     ToolTip.visible: coplayHover.hovered
