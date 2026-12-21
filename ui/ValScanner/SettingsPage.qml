@@ -5,6 +5,9 @@ import QtQuick.Layouts
 Item {
     id: page
 
+    // Regular-weight names, so only the section headers read as headers.
+    component PlainRow: SettingRow { titleWeight: Font.Normal }
+
     component Section: ColumnLayout {
         id: section
         property string title
@@ -18,7 +21,7 @@ Item {
             spacing: 3
             Text {
                 text: section.title
-                color: Theme.text
+                color: Theme.accent
                 font.pixelSize: 21
                 font.weight: Font.Bold
             }
@@ -54,7 +57,7 @@ Item {
                 title: "Social"
                 subtitle: "Appear Offline and Queue Snipe require party detection."
 
-                SettingRow {
+                PlainRow {
                     title: "Party detection"
                     description: backend.partyDetection ? "On for this session." : "Off for this session. Restart ValScanner and allow the Riot Client restart to turn it on."
                     Pill {
@@ -64,13 +67,13 @@ Item {
                         implicitHeight: 24
                     }
                 }
-                SettingRow {
+                PlainRow {
                     title: "Appear Offline"
                     description: "You appear offline to friends immediately. An \"Offline\" entry appears in your friends list."
                     dimmed: !backend.partyDetection
                     Toggle { enabled: backend.partyDetection; checked: backend.appearOffline; onToggled: backend.setAppearOffline(checked) }
                 }
-                SettingRow {
+                PlainRow {
                     title: "Queue Snipe"
                     description: "Mirror a friend's queue."
                     dimmed: !backend.partyDetection
@@ -89,7 +92,7 @@ Item {
 
             Section {
                 title: "Appearance"
-                SettingRow {
+                PlainRow {
                     title: "Theme"
                     description: "Dark"
                     Row {
@@ -104,12 +107,12 @@ Item {
 
             Section {
                 title: "About"
-                SettingRow {
+                PlainRow {
                     title: "Riot Client"
                     description: backend.riotConnected ? "Connected" : "Not connected"
                     Rectangle { width: 10; height: 10; radius: 5; color: backend.riotConnected ? Theme.success : Theme.warning }
                 }
-                SettingRow {
+                PlainRow {
                     title: "Version"
                     description: backend.appVersion + (backend.demoMode ? "  ·  demo mode" : "")
                     AppButton { compact: true; iconName: "globe"; text: "ValScanner.com"; onClicked: backend.openWebsite() }

@@ -7,6 +7,7 @@ Item {
     property string title
     property string description: ""
     property bool dimmed: false
+    property int titleWeight: Font.DemiBold
     default property alias control: slot.data
     implicitHeight: Math.max(64, textColumn.implicitHeight + 24)
     Layout.fillWidth: true
@@ -22,7 +23,7 @@ Item {
             text: root.title
             color: root.dimmed ? Theme.textMuted : Theme.text
             font.pixelSize: Theme.fontBody + 1
-            font.weight: Font.DemiBold
+            font.weight: root.titleWeight
             Layout.fillWidth: true
             elide: Text.ElideRight
         }
