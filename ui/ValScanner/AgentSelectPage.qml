@@ -13,6 +13,14 @@ Item {
     readonly property var tokens: ["Random", "Duelist", "Initiator", "Controller", "Sentinel"]
     readonly property string shownAgent: backend.selectedAgent
 
+    component SectionLabel: Text {
+        color: Theme.textMuted
+        font.pixelSize: Theme.fontSmall
+        font.weight: Font.Bold
+        font.capitalization: Font.AllUppercase
+        font.letterSpacing: 0.8
+    }
+
     function isToken(name) { return tokens.indexOf(name) >= 0 }
     function tileClicked(name) {
         if (mode === "pool") {
@@ -125,46 +133,108 @@ Item {
                 }
             }
 
-            // Agent grid.
+            // Agent grid: a "Random" strip, then one section per role.
             Flickable {
                 id: gridFlick
                 visible: page.mode !== "maps"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                contentHeight: agentFlow.implicitHeight
+                contentHeight: agentColumn.implicitHeight
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-                Flow {
-                    id: agentFlow
+                // Same column count and tile width everywhere so every row lines up.
+                readonly property int gridGap: 10
+                readonly property int columns: Math.max(4, Math.floor((width + gridGap) / 128))
+                readonly property real tileWidth: (width - gridGap * (columns - 1)) / columns
+
+                ColumnLayout {
+                    id: agentColumn
                     width: gridFlick.width
                     spacing: 10
 
-                    Repeater {
-                        model: page.roleFilter === "All" ? page.tokens : []
-                        delegate: AgentTile {
-                            required property string modelData
-                            label: modelData
-                            image: modelData === "Random" ? "" : backend.roleIcon(modelData)
-                            iconName: modelData === "Random" ? "dice" : ""
-                            imageScale: 0.55
-                            selected: page.mode === "agents" && page.shownAgent === modelData && !backend.mapSpecific
-                            checkedMark: page.mode === "pool" && backend.customRandomPool.indexOf(modelData) >= 0
-                            onClicked: page.tileClicked(modelData)
+                    SectionLabel { text: "Random"; visible: page.roleFilter === "All" }
+                    RowLayout {
+                        visible: page.roleFilter === "All"
+                        Layout.fillWidth: true
+                        spacing: gridFlick.gridGap
+                        Repeater {
+                            model: page.tokens
+                            delegate: AbstractButton {
+                                id: tokenTile
+                                required property string modelData
+                                readonly property bool active: page.mode === "agents" && page.shownAgent === modelData && !backend.mapSpecific
+                                readonly property bool inPool: page.mode === "pool" && backend.customRandomPool.indexOf(modelData) >= 0
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                implicitHeight: 56
+                                hoverEnabled: true
+                                onClicked: page.tileClicked(modelData)
+                                background: Rectangle {
+                                    radius: Theme.radius
+                                    color: tokenTile.active ? Theme.cardActive : tokenTile.hovered ? Theme.cardHover : Theme.card
+                                    border.width: tokenTile.active || tokenTile.inPool ? 2 : 1
+                                    border.color: tokenTile.active || tokenTile.inPool ? Theme.accent : Theme.border
+                                }
+                                contentItem: Item {
+                                    Row {
+                                        anchors.centerIn: parent
+                                        spacing: 10
+                                        Icon {
+                                            visible: tokenTile.modelData === "Random"
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            name: "dice"; color: Theme.text; size: 22
+                                        }
+                                        Image {
+                                            visible: tokenTile.modelData !== "Random"
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            source: tokenTile.modelData === "Random" ? "" : backend.roleIcon(tokenTile.modelData)
+                                            sourceSize: Qt.size(44, 44)
+                                            width: 22; height: 22
+                                            fillMode: Image.PreserveAspectFit
+                                        }
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: tokenTile.modelData
+                                            color: Theme.text
+                                            font.pixelSize: Theme.fontBody
+                                            font.weight: Font.DemiBold
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
+
                     Repeater {
-                        model: backend.agentRoster.filter(function (a) { return page.roleFilter === "All" || a.role === page.roleFilter })
-                        delegate: AgentTile {
-                            required property var modelData
-                            label: modelData.name
-                            image: modelData.icon
-                            owned: modelData.owned
-                            enabled: modelData.owned || page.mode === "pool"
-                            selected: page.mode === "agents" && page.shownAgent === modelData.name && !backend.mapSpecific
-                            checkedMark: page.mode === "pool" && backend.customRandomPool.indexOf(modelData.name) >= 0
-                            onClicked: page.tileClicked(modelData.name)
+                        model: page.roleFilter === "All" ? ["Duelist", "Initiator", "Controller", "Sentinel"] : [page.roleFilter]
+                        delegate: ColumnLayout {
+                            id: roleSection
+                            required property string modelData
+                            Layout.fillWidth: true
+                            Layout.topMargin: 8
+                            spacing: 10
+                            SectionLabel { text: roleSection.modelData + "s" }
+                            Grid {
+                                columns: gridFlick.columns
+                                spacing: gridFlick.gridGap
+                                Repeater {
+                                    model: backend.agentRoster.filter(function (a) { return a.role === roleSection.modelData })
+                                    delegate: AgentTile {
+                                        required property var modelData
+                                        width: gridFlick.tileWidth
+                                        height: Math.round(gridFlick.tileWidth * 1.12)
+                                        label: modelData.name
+                                        image: modelData.icon
+                                        owned: modelData.owned
+                                        enabled: modelData.owned || page.mode === "pool"
+                                        selected: page.mode === "agents" && page.shownAgent === modelData.name && !backend.mapSpecific
+                                        checkedMark: page.mode === "pool" && backend.customRandomPool.indexOf(modelData.name) >= 0
+                                        onClicked: page.tileClicked(modelData.name)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
