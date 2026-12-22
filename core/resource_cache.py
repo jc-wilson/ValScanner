@@ -12,6 +12,8 @@ import uuid
 from PIL import Image
 import requests
 
+from core.paths import data_root
+
 
 # Pictures the skin site has served for skins they don't belong to, by size and MD5.
 _WRONG_PICTURES = {
@@ -87,7 +89,7 @@ def seed_runtime_resources(base_path=None, bundle_path=None):
         if not getattr(sys, 'frozen', False):
             return 0
         bundle_path = sys._MEIPASS
-    root = Path(base_path) if base_path is not None else Path(sys.executable).parent
+    root = Path(base_path) if base_path is not None else Path(data_root())
     bundle = Path(bundle_path)
     copied = 0
     sources = [(path, valid_metadata) for path in (bundle / 'core').glob('*.json')]

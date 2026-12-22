@@ -69,6 +69,7 @@ from core.player_icons import (
     normalize_player_icon_rules,
 )
 from core.valorant_api_cache import refresh_valorant_api_jsons
+from core.paths import import_old_settings, resource_path
 from core.resource_cache import seed_runtime_resources
 from core.asset_loader import (
     ensure_skin_asset_files,
@@ -662,18 +663,6 @@ def apply_popup_shadow(widget):
     effect.setBlurRadius(profile.get("popup_shadow_blur", 50))
     effect.setOffset(0, profile.get("popup_shadow_offset_y", 12))
     effect.setColor(QColor(0, 0, 0, int(profile.get("popup_shadow_alpha", 180))))
-
-
-def resource_path(relative_path):
-    if getattr(sys, 'frozen', False):
-        base_path = os.path.dirname(sys.executable)
-    else:
-        base_path = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    external_path = os.path.join(base_path, relative_path)
-    if os.path.exists(external_path) or not getattr(sys, "frozen", False):
-        return external_path
-    bundled_path = os.path.join(sys._MEIPASS, relative_path)
-    return bundled_path if os.path.exists(bundled_path) else external_path
 
 
 def application_icon():
@@ -6733,6 +6722,7 @@ def create_activation_server(server_name):
 
 
 async def main():
+    import_old_settings()
     seed_runtime_resources()
     await refresh_valorant_api_jsons()
     if not DEMO_MODE:

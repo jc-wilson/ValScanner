@@ -1,21 +1,12 @@
 """Resource paths and the ``image://icons/<name>/<hex colour>`` provider for QML."""
 import os
-import sys
 
 from PySide6.QtCore import QByteArray, QSize, Qt
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtQuick import QQuickImageProvider
 from PySide6.QtSvg import QSvgRenderer
 
-
-def resource_path(relative_path):
-    """A bundled file: next to the exe first, then inside it, else the repo."""
-    if getattr(sys, "frozen", False):
-        external = os.path.join(os.path.dirname(sys.executable), relative_path)
-        if os.path.exists(external):
-            return external
-        return os.path.join(getattr(sys, "_MEIPASS", ""), relative_path)
-    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), relative_path)
+from core.paths import resource_path
 
 
 class IconProvider(QQuickImageProvider):

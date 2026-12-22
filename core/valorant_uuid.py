@@ -1,22 +1,12 @@
 import os
-import sys
 import requests
 import json
 import re
 from datetime import datetime
 import time
 from core.http_session import SharedSession
+from core.paths import data_path as get_external_path
 from core.agent_selection import HUSH_UUID
-
-
-def get_external_path(relative_path):
-    if getattr(sys, 'frozen', False):
-        base_path = os.path.dirname(sys.executable)
-    else:
-        current_dir = os.path.dirname(os.path.abspath(__file__))
-        base_path = os.path.abspath(os.path.join(current_dir, ".."))
-
-    return os.path.join(base_path, relative_path)
 
 
 class UUIDHandler:

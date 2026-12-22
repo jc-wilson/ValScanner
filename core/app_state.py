@@ -1,9 +1,9 @@
 import json
 import math
 import os
-import sys
 import tempfile
 
+from core.paths import data_path
 from core.presence_mode import DEFAULT_PRESENCE_MODE, normalize_presence_mode
 from core.agent_selection import normalize_random_selections
 
@@ -30,13 +30,7 @@ def get_external_path(relative_path, base_path=None):
     if base_path is not None:
         return os.path.join(os.fspath(base_path), relative_path)
 
-    if getattr(sys, "frozen", False):
-        root_path = os.path.dirname(sys.executable)
-    else:
-        current_dir = os.path.dirname(os.path.abspath(__file__))
-        root_path = os.path.abspath(os.path.join(current_dir, ".."))
-
-    return os.path.join(root_path, relative_path)
+    return data_path(relative_path)
 
 
 def discover_map_asset_uuids(base_path=None):

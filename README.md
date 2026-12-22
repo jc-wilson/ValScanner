@@ -26,7 +26,7 @@ You do not need to install Python or type any commands. Setup handles that for y
 
 ## Using it after setup
 
-Open the same app in the **dist** folder whenever you want to use it. You do not need to run **build_exe.bat** every time.
+Open the same app whenever you want to use it. You do not need to run **build_exe.bat** every time.
 
 Follow any instructions shown when the app starts. Some social features need to restart Riot Client. If you skip that restart, those features will be unavailable for that session.
 
@@ -34,11 +34,13 @@ Keep an internet connection available so the app can load live information and s
 
 ## Keeping your settings
 
-The app saves your settings and loadouts in folders beside it.
+The app is a single file. You can move it anywhere, such as your desktop, and delete the folder it was built in.
 
-If you move the app, move the **whole dist folder** so your saved settings stay with it.
+Your settings and loadouts are saved separately, in your Windows user folder. To see them, press **Windows key + R**, type `%LOCALAPPDATA%\ValScanner` and press Enter.
 
-To update, download the latest ZIP and follow the setup steps again. Before opening the new app, copy the **agent_selection** and **loadouts** folders from your old **dist** folder into the new **dist** folder. These hold your saved settings and loadouts.
+To update, download the latest ZIP and follow the setup steps again. The new app finds your settings by itself.
+
+**Coming from an older version?** It kept its settings in folders beside the app. Put the new app in that same folder and open it once, and it copies them across.
 
 ## If something goes wrong
 

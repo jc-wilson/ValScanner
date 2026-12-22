@@ -32,7 +32,7 @@ if "--verify-build" in sys.argv:
         for name in ("Random", "Duelist", "Initiator", "Controller", "Sentinel"):
             icon_path = Path(sys._MEIPASS) / "assets" / "agents" / f"{name}.png"
             assert not QIcon(str(icon_path)).isNull(), f"Bundled agent option icon missing: {name}"
-        assert Path(get_external_path("loadouts")) == Path(sys.executable).parent / "loadouts"
+        assert Path(get_external_path("loadouts")) == Path(os.environ["LOCALAPPDATA"]) / "ValScanner" / "loadouts"
         bundle = Path(sys._MEIPASS)
         images = list((bundle / "assets").rglob("*.png"))
         for path in images:

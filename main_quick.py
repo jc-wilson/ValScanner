@@ -26,6 +26,7 @@ from backend.controller import AppController
 from backend.icons import IconProvider, resource_path
 from backend.tray import BackgroundTray
 from core.app_identity import APP_ICON_PATH, APP_INSTANCE_KEY, APP_NAME
+from core.paths import import_old_settings
 from core.resource_cache import seed_runtime_resources
 from core.valorant_api_cache import refresh_valorant_api_jsons
 
@@ -207,6 +208,7 @@ def main():
     loop = qasync.QEventLoop(app)
     asyncio.set_event_loop(loop)
 
+    import_old_settings()
     seed_runtime_resources()
     if not args.demo:
         loop.run_until_complete(refresh_valorant_api_jsons())

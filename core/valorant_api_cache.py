@@ -1,11 +1,11 @@
 import json
 import os
-import sys
 import tempfile
 
 import aiohttp
 
 from core.http_session import SharedSession
+from core.paths import data_root
 
 
 VALORANT_API_JSON_MANIFEST = (
@@ -20,11 +20,7 @@ VALORANT_API_JSON_MANIFEST = (
 
 def cache_path(relative_path, base_path=None):
     if base_path is None:
-        if getattr(sys, "frozen", False):
-            base_path = os.path.dirname(sys.executable)
-        else:
-            current_dir = os.path.dirname(os.path.abspath(__file__))
-            base_path = os.path.abspath(os.path.join(current_dir, ".."))
+        base_path = data_root()
     return os.path.join(base_path, relative_path)
 
 
