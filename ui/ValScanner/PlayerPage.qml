@@ -25,7 +25,9 @@ Item {
     readonly property var mainWeapons: ["Vandal", "Phantom", "Knife"]
     readonly property var mainSkins: skins.filter(s => mainWeapons.includes(s.weapon))
         .sort((a, b) => mainWeapons.indexOf(a.weapon) - mainWeapons.indexOf(b.weapon))
-    readonly property var otherSkins: skins.filter(s => !mainWeapons.includes(s.weapon))
+    readonly property var cardWeapons: ["Classic", "Ghost", "Sheriff"]
+    readonly property var cardSkins: skins.filter(s => cardWeapons.includes(s.weapon))
+    readonly property var otherSkins: skins.filter(s => !mainWeapons.includes(s.weapon) && !cardWeapons.includes(s.weapon))
 
     function percent(value) { return value === undefined ? "" : value === "N/A" ? "N/A" : value + "%" }
 
@@ -104,40 +106,12 @@ Item {
                 iconColour: Theme.text
                 onClicked: page.closeRequested()
             }
-            // Player card, fading into the agent.
-            Item {
-                id: banner
-                readonly property bool hasCard: !!page.p.card && card.status !== Image.Error
-                Layout.preferredHeight: page.compact ? 56 : 78
-                Layout.preferredWidth: hasCard ? Math.round(Layout.preferredHeight * 452 / 128) + 24 : agentIcon.width
-                Image {
-                    id: card
-                    height: parent.height
-                    width: Math.round(height * 452 / 128)
-                    source: page.p.card || ""
-                    asynchronous: true
-                    fillMode: Image.PreserveAspectCrop
-                    mipmap: true
-                    Rectangle {
-                        anchors.fill: parent
-                        visible: banner.hasCard
-                        gradient: Gradient {
-                            orientation: Gradient.Horizontal
-                            GradientStop { position: 0.55; color: "transparent" }
-                            GradientStop { position: 1.0; color: Theme.bg }
-                        }
-                    }
-                }
-                Image {
-                    id: agentIcon
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    width: page.compact ? 52 : 70
-                    height: width
-                    source: page.p.agentIcon || ""
-                    sourceSize: Qt.size(140, 140)
-                    fillMode: Image.PreserveAspectFit
-                }
+            Image {
+                Layout.preferredWidth: page.compact ? 52 : 68
+                Layout.preferredHeight: Layout.preferredWidth
+                source: page.p.agentIcon || ""
+                sourceSize: Qt.size(136, 136)
+                fillMode: Image.PreserveAspectFit
             }
             ColumnLayout {
                 Layout.fillWidth: true
@@ -157,7 +131,7 @@ Item {
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: [page.p.title, page.p.agent, page.p.level ? "Level " + page.p.level : "", page.p.partyLabel,
+                    text: [page.p.agent, page.p.level ? "Level " + page.p.level : "", page.p.partyLabel,
                            page.p.coPlayCount > 0 ? "Played together " + page.p.coPlayCount + (page.p.coPlayCount === 1 ? " time" : " times") : "",
                            page.p.flagged ? "Flagged: " + page.p.flagReason : ""].filter(s => s).join("  ·  ")
                     color: page.p.flagged ? Theme.danger : Theme.textDim
@@ -199,7 +173,7 @@ Item {
                     }
                 }
             }
-            AppButton { compact: true; iconName: "copy"; text: page.width > 1600 ? "Copy name" : "Copy"; onClicked: backend.copyText(page.p.clipboardName) }
+            AppButton { compact: true; iconName: "copy"; text: page.width > 1000 ? "Copy name" : "Copy"; onClicked: backend.copyText(page.p.clipboardName) }
             AppButton { compact: true; iconName: "external"; text: "Tracker"; onClicked: backend.openUrl(page.p.trackerUrl) }
             AppButton { compact: true; iconName: "external"; text: "VTL"; onClicked: backend.openUrl(page.p.vtlUrl) }
             IconButton {
@@ -297,24 +271,77 @@ Item {
                 }
             }
 
-            // The whole loadout: three big tiles over three columns of six. Guns are
-            // long and thin, so wide tiles show them larger. Columns run downwards:
-            // sidearms, then SMGs to rifles, then snipers and heavies.
+            // The whole loadout on an even grid. The tall player card takes the left side
+            // with the main pistols under it, as they are the only guns that fit a narrow
+            // tile. Beside it: the three big ones, then columns of small guns, SMGs
+            // and rifles, then snipers and heavies.
             Item {
                 id: loadout
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 readonly property int space: page.compact ? 6 : 8
-                readonly property real rowHeight: (height - space * 6) / 8
-                readonly property real bigHeight: rowHeight * 2
-                readonly property real tileWidth: (width - space * 2) / 3
+                readonly property real rowHeight: (height - space * 6) / 7
+                readonly property real bigHeight: rowHeight * 2 + space
+                readonly property real cardHeight: rowHeight * 4 + space * 3
+                readonly property real cardWidth: Math.round(cardHeight * 268 / 640)
+                readonly property real gunsX: cardWidth + space
+                readonly property real tileWidth: (width - gunsX - space * 2) / 3
+                function rowY(row) { return row * (rowHeight + space) }
 
                 Text {
-                    anchors.centerIn: parent
+                    x: loadout.gunsX + (parent.width - loadout.gunsX - width) / 2
+                    anchors.verticalCenter: parent.verticalCenter
                     visible: !page.p.hasLoadout
                     text: "Loadout unavailable"
                     color: Theme.textMuted
                     font.pixelSize: Theme.fontBody
+                }
+                Rectangle {
+                    visible: page.p.hasLoadout || !!page.p.card
+                    width: loadout.cardWidth
+                    height: loadout.cardHeight
+                    color: Theme.panel
+                    radius: Theme.radius
+                    Image {
+                        anchors.fill: parent
+                        source: page.p.card || ""
+                        fillMode: Image.PreserveAspectFit
+                        asynchronous: true
+                        mipmap: true
+                    }
+                    // Their title, on a strip that keeps it readable over any art.
+                    Rectangle {
+                        visible: !!page.p.title
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        height: cardTitle.implicitHeight + (page.compact ? 8 : 14)
+                        color: Qt.alpha(Theme.bg, 0.82)
+                        Text {
+                            id: cardTitle
+                            anchors.fill: parent
+                            anchors.leftMargin: 6
+                            anchors.rightMargin: 6
+                            text: page.p.title || ""
+                            color: Theme.text
+                            font.pixelSize: page.compact ? Theme.fontSmall : Theme.fontBody
+                            font.weight: Font.DemiBold
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+                Repeater {
+                    model: page.p.hasLoadout ? page.cardSkins : []
+                    delegate: SkinTile {
+                        required property var modelData
+                        required property int index
+                        skin: modelData
+                        y: loadout.rowY(4 + index)
+                        width: loadout.cardWidth
+                        height: loadout.rowHeight
+                    }
                 }
                 Repeater {
                     model: page.p.hasLoadout ? page.mainSkins : []
@@ -323,7 +350,7 @@ Item {
                         required property int index
                         skin: modelData
                         big: true
-                        x: index * (loadout.tileWidth + loadout.space)
+                        x: loadout.gunsX + index * (loadout.tileWidth + loadout.space)
                         width: loadout.tileWidth
                         height: loadout.bigHeight
                     }
@@ -334,8 +361,8 @@ Item {
                         required property var modelData
                         required property int index
                         skin: modelData
-                        x: Math.floor(index / 6) * (loadout.tileWidth + loadout.space)
-                        y: loadout.bigHeight + loadout.space + (index % 6) * (loadout.rowHeight + loadout.space)
+                        x: loadout.gunsX + Math.floor(index / 5) * (loadout.tileWidth + loadout.space)
+                        y: loadout.rowY(2 + index % 5)
                         width: loadout.tileWidth
                         height: loadout.rowHeight
                     }

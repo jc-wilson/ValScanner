@@ -81,7 +81,7 @@ class PlayerCardTests(unittest.TestCase):
         with patch("backend.assets._load_json", return_value=titles):
             row = build_row({"puuid": "x", "card": card, "title_id": "t1"})
         assets.clear_caches()
-        self.assertTrue(row["card"].endswith(f"/playercards/{card}/wideart.png"))
+        self.assertTrue(row["card"].endswith(f"/playercards/{card}/largeart.png"))
         self.assertEqual(row["title"], "Foxy")
         self.assertEqual((build_row({"puuid": "x"})["card"], build_row({"puuid": "x"})["title"]), ("", ""))
 

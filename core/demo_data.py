@@ -52,7 +52,7 @@ _CARDS = [
     "eb45caa2-4360-6976-21c5-87826edd4cbf", "aca81da3-437e-d9a0-7b6d-b89c0f936daf", "6bfb3fca-49dc-e129-d85e-10a162dd4d3f",
     "165ddc6e-4a04-b7f9-5c73-04a0ad9d9974",
 ]
-_TITLES = ["Foxy", "", "Demo Title", "", "Foxy", "Demo Title", "", "Foxy", "", "Demo Title"]
+_TITLES = ["Foxy", "Demo Title", "", "Demo Title", "Foxy", "", "Demo Title", "Foxy", "", "Demo Title"]
 
 
 def _load_json(relative_path):

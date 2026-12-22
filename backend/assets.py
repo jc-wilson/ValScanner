@@ -91,9 +91,9 @@ def agent_uuid(name):
 # --- player cards and titles ------------------------------------------------
 
 def player_card(card_id):
-    """The wide banner a player has equipped (loaded from valorant-api.com)."""
+    """The tall player card someone has equipped (loaded from valorant-api.com)."""
     card_id = _norm(card_id)
-    return f"{_MEDIA}/playercards/{card_id}/wideart.png" if len(card_id) == 36 else ""
+    return f"{_MEDIA}/playercards/{card_id}/largeart.png" if len(card_id) == 36 else ""
 
 
 @lru_cache(maxsize=None)
