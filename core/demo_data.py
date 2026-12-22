@@ -38,6 +38,15 @@ _MODES = ["Competitive", "Unrated", "Swiftplay"]
 _SERVERS = ["London", "Frankfurt", "Paris", "Stockholm"]
 
 
+_CARDS = [
+    "30b64514-440d-1261-f863-6bbb180263f9", "cb8ccea5-4f40-625f-e237-d3b1415e99d7", "d3018fbe-45cd-786a-dd6c-bcaf429f7096",
+    "a0ba816f-40d1-2108-b865-44b3b319a46c", "9fb348bc-41a0-91ad-8a3e-818035c4e561", "bb6ae873-43ec-efb4-3ea6-93ac00a82d4e",
+    "eb45caa2-4360-6976-21c5-87826edd4cbf", "aca81da3-437e-d9a0-7b6d-b89c0f936daf", "6bfb3fca-49dc-e129-d85e-10a162dd4d3f",
+    "165ddc6e-4a04-b7f9-5c73-04a0ad9d9974",
+]
+_TITLES = ["Foxy", "", "Demo Title", "", "Foxy", "Demo Title", "", "Foxy", "", "Demo Title"]
+
+
 def _load_json(relative_path):
     try:
         with open(get_external_path(relative_path), "r", encoding="utf-8") as handle:
@@ -150,6 +159,8 @@ def build_demo_match(seed=None):
             "xmpp_name_resolved": True,
             "agent": agents[index],
             "level": rng.randint(20, 480),
+            "card": _CARDS[index],
+            "title_text": _TITLES[index],
             **_random_stats(rng),
             "rank": rank,
             "rr": rng.randint(0, 99) if rank != "Radiant" else rng.randint(450, 900),

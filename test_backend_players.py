@@ -63,6 +63,19 @@ class SkinPictureTests(unittest.TestCase):
                     self.assertEqual(assets.skin_icon(name + part), picture)
 
 
+class PlayerCardTests(unittest.TestCase):
+    def test_banner_and_title(self):
+        titles = {"data": [{"uuid": "T1", "titleText": "Foxy"}]}
+        card = "30b64514-440d-1261-f863-6bbb180263f9"
+        assets.clear_caches()
+        with patch("backend.assets._load_json", return_value=titles):
+            row = build_row({"puuid": "x", "card": card, "title_id": "t1"})
+        assets.clear_caches()
+        self.assertTrue(row["card"].endswith(f"/playercards/{card}/wideart.png"))
+        self.assertEqual(row["title"], "Foxy")
+        self.assertEqual((build_row({"puuid": "x"})["card"], build_row({"puuid": "x"})["title"]), ("", ""))
+
+
 class SplitTests(unittest.TestCase):
     def test_your_team_first(self):
         players, gs, me = build_demo_match(seed=7)

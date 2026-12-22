@@ -64,6 +64,19 @@ class GraphTests(unittest.TestCase):
                     self.assertEqual(last["detail"], f"{player['rank']}, {player['rr']} RR")
 
 
+class PlayerCardTests(unittest.TestCase):
+    def test_equipped_card_beats_one_from_an_old_match(self):
+        from core.api_client import ValoRank
+        rank = ValoRank.__new__(ValoRank)
+        rank.identities = {}
+        rank._save_identity("p", "old", "t", current=False)
+        self.assertEqual(rank.identities["p"]["card"], "old")
+        rank._save_identity("p", "new", None, current=True)
+        rank._save_identity("p", "older", "t", current=False)
+        rank._save_identity("p", "", "t", current=True)
+        self.assertEqual(rank.identities["p"], {"card": "new", "title_id": ""})
+
+
 class RequestTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         from core.api_client import ValoRank

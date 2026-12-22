@@ -154,6 +154,8 @@ def build_row(player, self_puuid=None, flagged_players=None, player_icon_rules=N
         "agentIcon": assets.agent_icon(agent),
         "agentPortrait": assets.agent_portrait(agent),
         "level": _text(player.get("level"), ""),
+        "card": assets.player_card(player.get("card")),
+        "title": str(player.get("title_text") or "") or assets.player_title(player.get("title_id")),
         "isSelf": bool(self_puuid) and puuid == self_puuid,
         "rank": rank,
         "rankIcon": assets.rank_icon(rank),

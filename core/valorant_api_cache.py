@@ -14,6 +14,7 @@ VALORANT_API_JSON_MANIFEST = (
     ("skin_uuids", "core/skin_uuids.json", "https://valorant-api.com/v1/weapons/skins"),
     ("map_uuids", "core/map_uuids.json", "https://valorant-api.com/v1/maps"),
     ("buddy_uuids", "core/buddy_uuids.json", "https://valorant-api.com/v1/buddies"),
+    ("title_uuids", "core/title_uuids.json", "https://valorant-api.com/v1/playertitles"),
 )
 
 

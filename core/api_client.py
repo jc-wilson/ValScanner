@@ -30,6 +30,7 @@ class ValoRank:
         self.mmr = {}
         self.rating_changes = {}
         self.rank_history = {}
+        self.identities = {}  # Player card and title
         self.match_stats = {}
         self.pip = {}  # Duplicate of player_info_pre so that it doesn't get lost when you load into a match
         self.handler = MatchDetectionHandler()
@@ -289,7 +290,14 @@ class ValoRank:
     def _team_for_puuid(self, puuid):
         return self.player_teams.get(puuid, "Red")
 
+    def _save_identity(self, puuid, card, title, current):
+        """What they have equipped now always wins over what they wore in a past match."""
+        if card and (current or puuid not in self.identities):
+            self.identities[puuid] = {"card": str(card), "title_id": str(title or "")}
+
     def _seed_roster_player(self, puuid, team, player, slot_index):
+        identity = player.get("PlayerIdentity") or {}
+        self._save_identity(puuid, identity.get("PlayerCardID"), identity.get("PlayerTitleID"), current=True)
         agent_name = self._agent_name_for_puuid(puuid)
         label = agent_name
         if agent_name == "N/A":
@@ -310,6 +318,7 @@ class ValoRank:
             "peak_act": "N/A",
             "rating_change": [0, 0, 0],
             **existing,
+            **self.identities.get(puuid, {}),
             "agent": agent_name,
             "team": team,
             "puuid": puuid,
@@ -434,6 +443,7 @@ class ValoRank:
             self.mmr = {}
             self.rating_changes = {}
             self.rank_history = {}
+            self.identities = {}
             self.match_stats = {}
             self.pip = {}
             self.start = 5
@@ -634,6 +644,7 @@ class ValoRank:
                     ntl = []  # Name Tag Level
                     for player in match_stats_name["players"]:
                         if player["subject"] == puuid:
+                            self._save_identity(puuid, player.get("playerCard"), player.get("playerTitle"), current=False)
                             ntl.append({
                                 "level": player.get("accountLevel"),
                             })
@@ -697,6 +708,7 @@ class ValoRank:
 
         for index, puuid in enumerate(self.cmp):
             if puuid in self.frontend_data:
+                self.frontend_data[puuid].update(self.identities.get(puuid, {}))
                 if puuid in self.rank_history:
                     self.frontend_data[puuid]["rank_history"] = self.rank_history[puuid]
                 agent_name = self._agent_name_for_puuid(puuid)
@@ -840,6 +852,7 @@ class ValoRank:
         ntl = None
         for player in match_stats_name.get("players", []):
             if player["subject"] == puuid:
+                self._save_identity(puuid, player.get("playerCard"), player.get("playerTitle"), current=False)
                 ntl = {
                     "level": player.get("accountLevel"),
                 }
@@ -865,6 +878,7 @@ class ValoRank:
             "team": bor,
             "rating_change": self.rating_changes[puuid],
             "rank_history": self.rank_history.get(puuid, {}),
+            **self.identities.get(puuid, {}),
             "puuid": puuid
         }
 

@@ -42,6 +42,7 @@ def clear_caches():
     _map_index.cache_clear()
     _skin_index.cache_clear()
     _buddy_index.cache_clear()
+    _title_index.cache_clear()
 
 
 # --- agents ---------------------------------------------------------------
@@ -84,6 +85,24 @@ def agent_role_icon(name):
 
 def agent_uuid(name):
     return (_agent_index().get(name) or {}).get("uuid") or ""
+
+
+# --- player cards and titles ------------------------------------------------
+
+def player_card(card_id):
+    """The wide banner a player has equipped (loaded from valorant-api.com)."""
+    card_id = _norm(card_id)
+    return f"{_MEDIA}/playercards/{card_id}/wideart.png" if len(card_id) == 36 else ""
+
+
+@lru_cache(maxsize=None)
+def _title_index():
+    titles = (_load_json(os.path.join("core", "title_uuids.json")) or {}).get("data", [])
+    return {_norm(title.get("uuid")): title.get("titleText") or "" for title in titles}
+
+
+def player_title(title_id):
+    return _title_index().get(_norm(title_id), "")
 
 
 # --- ranks ----------------------------------------------------------------

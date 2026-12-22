@@ -133,7 +133,7 @@ def prepare_downloads(stage):
     for path in (stage / 'assets').rglob('*'):
         if path.suffix.lower() == '.png' and not valid_image(path):
             raise RuntimeError(f'Invalid asset: {path.relative_to(stage)}')
-    print(f'Prepared all five metadata files and {len(map_jobs)} map images.', flush=True)
+    print(f'Prepared all metadata files and {len(map_jobs)} map images.', flush=True)
 
 
 def build(name, stage):

@@ -104,12 +104,40 @@ Item {
                 iconColour: Theme.text
                 onClicked: page.closeRequested()
             }
-            Image {
-                Layout.preferredWidth: page.compact ? 52 : 68
-                Layout.preferredHeight: Layout.preferredWidth
-                source: page.p.agentIcon || ""
-                sourceSize: Qt.size(136, 136)
-                fillMode: Image.PreserveAspectFit
+            // Player card, fading into the agent.
+            Item {
+                id: banner
+                readonly property bool hasCard: !!page.p.card && card.status !== Image.Error
+                Layout.preferredHeight: page.compact ? 56 : 78
+                Layout.preferredWidth: hasCard ? Math.round(Layout.preferredHeight * 452 / 128) + 24 : agentIcon.width
+                Image {
+                    id: card
+                    height: parent.height
+                    width: Math.round(height * 452 / 128)
+                    source: page.p.card || ""
+                    asynchronous: true
+                    fillMode: Image.PreserveAspectCrop
+                    mipmap: true
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: banner.hasCard
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0.55; color: "transparent" }
+                            GradientStop { position: 1.0; color: Theme.bg }
+                        }
+                    }
+                }
+                Image {
+                    id: agentIcon
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    width: page.compact ? 52 : 70
+                    height: width
+                    source: page.p.agentIcon || ""
+                    sourceSize: Qt.size(140, 140)
+                    fillMode: Image.PreserveAspectFit
+                }
             }
             ColumnLayout {
                 Layout.fillWidth: true
@@ -129,7 +157,7 @@ Item {
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: [page.p.agent, page.p.level ? "Level " + page.p.level : "", page.p.partyLabel,
+                    text: [page.p.title, page.p.agent, page.p.level ? "Level " + page.p.level : "", page.p.partyLabel,
                            page.p.coPlayCount > 0 ? "Played together " + page.p.coPlayCount + (page.p.coPlayCount === 1 ? " time" : " times") : "",
                            page.p.flagged ? "Flagged: " + page.p.flagReason : ""].filter(s => s).join("  ·  ")
                     color: page.p.flagged ? Theme.danger : Theme.textDim
@@ -171,7 +199,7 @@ Item {
                     }
                 }
             }
-            AppButton { compact: true; iconName: "copy"; text: page.width > 1000 ? "Copy name" : "Copy"; onClicked: backend.copyText(page.p.clipboardName) }
+            AppButton { compact: true; iconName: "copy"; text: page.width > 1600 ? "Copy name" : "Copy"; onClicked: backend.copyText(page.p.clipboardName) }
             AppButton { compact: true; iconName: "external"; text: "Tracker"; onClicked: backend.openUrl(page.p.trackerUrl) }
             AppButton { compact: true; iconName: "external"; text: "VTL"; onClicked: backend.openUrl(page.p.vtlUrl) }
             IconButton {
