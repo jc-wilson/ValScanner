@@ -3,6 +3,7 @@
 Passwords are never seen or stored. Each saved login is encrypted by Windows (DPAPI), so
 it only opens for this Windows user on this PC. Nothing here runs unless it is asked to.
 """
+import base64
 import json
 import os
 from pathlib import Path
@@ -43,6 +44,13 @@ def decrypt(data):
 
 def account_id(login):
     """Whose login this is, or "" when nobody is signed in."""
+    token = re.search(rb'\bid_token:\s*"?[\w-]+\.([\w-]+)\.', login)
+    if token and re.search(rb'\brefresh_token:\s*"?[^"\s]', login):
+        try:
+            return str(json.loads(base64.urlsafe_b64decode(token[1] + b"=" * (-len(token[1]) % 4)))["sub"])
+        except (ValueError, KeyError, TypeError):
+            return ""
+    # Older Riot Clients kept cookies instead.
     for cookie in re.split(rb"\n\s*-\s", login):
         name = re.search(rb'\bname:\s*"?([\w-]+)', cookie)
         value = re.search(rb'\bvalue:\s*"?([^"\s]+)', cookie)
@@ -109,7 +117,7 @@ class AccountStore:
         account = account_id(login)
         if account in self.accounts():
             _replace(self._saved(account), self._encrypt(login))
-        elif account or b"ssid" in login or len(login) > 1000:     # a big file is a login, even if we can't read whose
+        elif account or b"ssid" in login or b"refresh_token:" in login or len(login) > 1000:     # a big file is a login, even if we can't read whose
             raise SwitchError("Save the account you're on first, or you'd have to log in to it again.")
 
     def switch_to(self, account):
