@@ -17,8 +17,17 @@ EARLY_SECONDS = 20          # "early in the round"
 TRADE_SECONDS = 5
 FORWARD = 0.5               # past halfway from defender spawn to attacker spawn
 ALONE_METRES = 25           # nearest teammate, averaged over the round
+POINT_BLANK_METRES = 8       # shotgun distance
+STAY_METRES = 3             # barely moved after a kill
+FOLLOW_SECONDS = (1.5, 6)   # how soon after a kill to look at whether they moved
+SPIKE_METRES = 20           # "far from the spike" after planting
+SAME_SPOT_METRES = 10
+FULL_BUY = 3900
 RANGES = (("Close", 15), ("Medium", 30), ("Long", math.inf))
 UNITS_PER_METRE = 100
+
+# Riot's own label for this spawn is off the edge of the map. Read off the map picture instead.
+SPAWN_FIXES = {("Summit", "Attacker Side"): (650, 5900)}
 
 OPERATOR = "Operator"
 SHOTGUNS = ("Judge", "Bucky")
@@ -57,6 +66,8 @@ class Lookups:
                 (c["location"]["x"], c["location"]["y"], c.get("superRegionName") or "", c.get("regionName") or "")
                 for c in data.get("callouts") or [] if c.get("location")
             ]
+            callouts = [(*SPAWN_FIXES.get((data.get("displayName"), side), (x, y)), side, place) if place == "Spawn" else (x, y, side, place)
+                        for x, y, side, place in callouts]
             spawns = {side: {"x": x, "y": y} for x, y, side, name in callouts if name == "Spawn"}
             entry = {
                 "name": data.get("displayName") or "",
@@ -89,6 +100,20 @@ def on_minimap(game_map, spot):
     return round(spot["y"] * x_scale + x_add, 4), round(spot["x"] * y_scale + y_add, 4)
 
 
+def spot_keys(event):
+    """The spot counters one fight belongs to: (what, side, place), plus a total for each."""
+    kinds = ["fight", "kill"] if event["won"] else ["fight"]
+    if event["seconds"] <= EARLY_SECONDS:
+        kinds.append("early")
+    if event["after_plant"]:
+        kinds.append("post")
+    place = " ".join(filter(None, (event["area"], event["place"])))
+    for kind in kinds:
+        yield kind, event["side"], ""
+        if place:
+            yield kind, event["side"], place
+
+
 def _is_forward(game_map, spot):
     attack, defence = game_map["attack"], game_map["defence"]
     if not (spot and attack and defence):
@@ -102,8 +127,11 @@ def _round_kills(round_data):
     return sorted(kills, key=lambda kill: kill.get("roundTime") or 0)
 
 
-def _read_round(round_data, teams, game_map, lookups, counts, events):
-    """Add one round to every player's counts, and to ``events`` for the player being studied."""
+def _read_round(round_data, teams, game_map, lookups, counts, events, last_round):
+    """Add one round to every player's counts and events.
+
+    ``last_round`` carries where each defender died or got a kill into the next round.
+    """
     winner, role = round_data.get("winningTeam"), round_data.get("winningTeamRole")
     if role not in ("Attacker", "Defender"):
         return
@@ -117,6 +145,10 @@ def _read_round(round_data, teams, game_map, lookups, counts, events):
     early, first_spot, near = set(), {}, defaultdict(list)
     kill_count = Counter()
     first_fight_done = False
+    just_killed = {}            # puuid -> (seconds, where they stood)
+    planted = round_data.get("plantRoundTime") if round_data.get("bombPlanter") else None
+    spike = round_data.get("plantLocation") if planted else None
+    fought_at = {}
 
     for index, kill in enumerate(kills):
         killer, victim = kill.get("killer"), kill.get("victim")
@@ -135,6 +167,13 @@ def _read_round(round_data, teams, game_map, lookups, counts, events):
                      if mate != puuid and other and teams.get(mate) == teams[puuid]]
             if mates:
                 near[puuid].append(min(mates) / UNITS_PER_METRE)
+            if puuid in just_killed:
+                then, stood = just_killed[puuid]
+                if seconds - then >= FOLLOW_SECONDS[0]:
+                    del just_killed[puuid]
+                    if seconds - then <= FOLLOW_SECONDS[1]:
+                        counts[puuid]["after_kill"] += 1
+                        counts[puuid]["after_kill_stayed"] += _distance(spot, stood) / UNITS_PER_METRE <= STAY_METRES
 
         fight = killer in teams and teams[killer] != teams[victim]
         if fight:
@@ -154,12 +193,29 @@ def _read_round(round_data, teams, game_map, lookups, counts, events):
                     band = range_name(metres)
                     mine[f"fights_{band}"] += 1
                     mine[f"fights_{band}_won"] += won
-                if puuid in events:
-                    area, place = callout(game_map, spots.get(puuid))
-                    events[puuid].append({
-                        "side": short, "won": won, "seconds": seconds, "area": area, "place": place,
-                        "at": on_minimap(game_map, spots.get(puuid)),
-                    })
+                spot = spots.get(puuid)
+                mates = [_distance(spot, other) / UNITS_PER_METRE for mate, other in spots.items()
+                         if spot and other and mate != puuid and teams.get(mate) == teams[puuid]]
+                if mates:
+                    what = "kills" if won else "deaths"
+                    mine[f"{what}_placed_{short}"] += 1
+                    mine[f"{what}_alone_{short}"] += min(mates) > ALONE_METRES
+                if metres is not None and not won:
+                    mine["deaths_ranged"] += 1
+                    mine["deaths_point_blank"] += metres <= POINT_BLANK_METRES
+                after_plant = spike is not None and (kill.get("roundTime") or 0) > planted
+                if after_plant and short == "atk" and spot:
+                    mine["post_plant"] += 1
+                    mine["post_plant_far"] += _distance(spot, spike) / UNITS_PER_METRE > SPIKE_METRES
+                if spot:
+                    fought_at[puuid] = (spot, won)
+                area, place = callout(game_map, spot)
+                events[puuid].append({
+                    "side": short, "won": won, "seconds": seconds, "area": area, "place": place,
+                    "after_plant": after_plant, "at": on_minimap(game_map, spot),
+                })
+            if spots.get(killer):
+                just_killed[killer] = (seconds, spots[killer])
             first_fight_done = True
             counts[killer]["kills_seen"] += 1
             if weapon:
@@ -200,11 +256,19 @@ def _read_round(round_data, teams, game_map, lookups, counts, events):
         if puuid in clutching:
             mine["clutches"] += 1
             mine["clutches_won"] += team == winner
-        if short == "def" and puuid in first_spot:
+        if puuid in first_spot:
             area = callout(game_map, first_spot[puuid])[0]
             if area in ("A", "B", "C", "Mid"):
-                mine["held"] += 1
-                mine[f"held_{area}"] += 1
+                mine[f"seen_{short}"] += 1
+                mine[f"seen_{short}_{area}"] += 1
+        if short == "def":
+            before = last_round.get(puuid)
+            if before and puuid in first_spot:
+                kind = "kill" if before[1] else "death"
+                mine[f"next_after_{kind}"] += 1
+                mine[f"next_after_{kind}_same"] += _distance(first_spot[puuid], before[0]) / UNITS_PER_METRE <= SAME_SPOT_METRES
+    last_round.clear()
+    last_round.update({puuid: seen for puuid, seen in fought_at.items() if side[puuid] == "def"})
 
     for player in round_data.get("playerStats") or []:
         puuid = player.get("subject")
@@ -217,6 +281,11 @@ def _read_round(round_data, teams, game_map, lookups, counts, events):
         weapon = lookups.weapons.get(_low((player.get("economy") or {}).get("weapon")), "")
         if weapon:
             counts[puuid][f"rounds_with_{weapon}"] += 1
+            if ((player.get("economy") or {}).get("loadoutValue") or 0) >= FULL_BUY:
+                counts[puuid]["full_buys"] += 1
+                counts[puuid]["full_buys_operator"] += weapon == OPERATOR
+                counts[puuid]["full_buys_phantom"] += weapon == "Phantom"
+                counts[puuid]["full_buys_rifle"] += weapon in ("Vandal", "Phantom")
     planter, defuser = round_data.get("bombPlanter"), round_data.get("bombDefuser")
     if planter in teams:
         counts[planter]["plants"] += 1
@@ -233,9 +302,9 @@ def read_match(match, puuid, lookups):
     info = match.get("matchInfo") or {}
     teams = {subject: p.get("teamId") for subject, p in players.items()}
     game_map = lookups.map(info.get("mapId"))
-    counts, events = defaultdict(Counter), {puuid: []}
+    counts, events, last_round = defaultdict(Counter), defaultdict(list), {}
     for round_data in match["roundResults"]:
-        _read_round(round_data, teams, game_map, lookups, counts, events)
+        _read_round(round_data, teams, game_map, lookups, counts, events, last_round)
     for subject, p in players.items():
         stats = p.get("stats") or {}
         for key in ("kills", "deaths", "assists", "score"):
@@ -247,6 +316,11 @@ def read_match(match, puuid, lookups):
     for subject, tally in counts.items():
         if subject != puuid:
             others.update(tally)
+    # Where everyone else fights, so a spot only counts as theirs if it isn't just a busy spot.
+    others_spots = Counter()
+    for subject, seen in events.items():
+        if subject != puuid:
+            others_spots.update(key for event in seen for key in spot_keys(event))
     result = {team.get("teamId"): team for team in match.get("teams") or []}
     mine = result.get(player.get("teamId")) or {}
     theirs = next((team for key, team in result.items() if key != player.get("teamId")), {})
@@ -265,6 +339,9 @@ def read_match(match, puuid, lookups):
         "mine": counts[puuid],
         "others": others,
         "events": events[puuid],
+        "others_spots": others_spots,
+        "level": player.get("accountLevel") or 0,
+        "windows": (player.get("platformInfo") or {}).get("platformOSVersion") or "",
     }
 
 

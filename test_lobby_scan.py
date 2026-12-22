@@ -22,7 +22,7 @@ class Lobby:
         self._rebuild_players = lambda: self.order.append("players")
         self.lobbyLoaded = SimpleNamespace(emit=lambda: self.order.append("scan"))
         self._update_map_from_pregame = AsyncMock()
-        for name in ("_set", "_load_player_icons", "_persist", "_update_co_play_history", "busyChanged", "notice"):
+        for name in ("_set", "_check_deep_gate", "_load_player_icons", "_persist", "_update_co_play_history", "busyChanged", "notice"):
             setattr(self, name, MagicMock())
 
     def match(self, match_id):

@@ -293,7 +293,11 @@ def build_demo_reports(player, seed=None, games=None):
     hour, server = rng.choice([14, 19, 21, 23]), rng.choice(["frankfurt", "london", "paris"])
     main_gun = rng.choice(["Vandal", "Vandal", "Phantom"])
     reports, when = [], 1797800000
+    # Some players look like someone else took over for their newest games.
+    swapped = rng.choice([0, 0, 0, 8])
+    other_pool, other_gun = rng.sample(sorted(agents), 3), "Phantom" if main_gun == "Vandal" else "Vandal"
     for number in range(games or rng.choice([12, 28, 50, 50])):
+        someone_else = number < swapped
         game_map = rng.choice(maps[:9])
         spots = [c["location"] for c in game_map["callouts"]]
         favourites = rng.sample(spots, 4)
@@ -307,7 +311,8 @@ def build_demo_reports(player, seed=None, games=None):
             played = len(rounds)
             attackers = "Blue" if played < 12 else "Red"
             alive, clock, by_player = list(everyone), rng.uniform(6, 22), {puuid: [] for puuid in everyone}
-            guns = {puuid: "Operator" if puuid == me and rng.random() < operator else main_gun if puuid == me
+            guns = {puuid: "Operator" if puuid == me and rng.random() < operator else
+                    (other_gun if someone_else else main_gun) if puuid == me
                     else rng.choice(["Vandal", "Phantom", "Sheriff", "Spectre", "Ghost", "Operator"]) for puuid in everyone}
             damage = {puuid: [] for puuid in everyone}
             while len({teams[p] for p in alive}) == 2:
@@ -336,12 +341,14 @@ def build_demo_reports(player, seed=None, games=None):
             rounds.append({
                 "winningTeam": winner, "winningTeamRole": "Attacker" if winner == attackers else "Defender",
                 "playerStats": [{"subject": p, "kills": by_player[p], "damage": damage[p],
-                                 "economy": {"weapon": WEAPON_IDS[guns[p]]}} for p in everyone]})
+                                 "economy": {"weapon": WEAPON_IDS[guns[p]], "loadoutValue": 4500}} for p in everyone]})
         reports.append({
             "matchInfo": {"matchId": f"demo-{number}", "mapId": game_map["mapUrl"], "gameStartMillis": started * 1000,
                           "gamePodId": f"aresriot.aws-euc1-prod.eu-gp-{server if rng.random() < 0.8 else 'madrid'}-1"},
             "players": [{"subject": p, "teamId": teams[p], "partyId": "duo" if p in ("me", "p2") and number % 3 == 0 else p,
-                         "characterId": agents[rng.choice(pool)] if p == me else rng.choice(list(agents.values())),
+                         "characterId": agents[rng.choice(other_pool if someone_else else pool)] if p == me else rng.choice(list(agents.values())),
+                         "accountLevel": player.get("level") or 0,
+                         "platformInfo": {"platformOSVersion": "10.0.19045.1" if someone_else else "10.0.26100.1"},
                          "stats": stats[p]} for p in everyone],
             "teams": [{"teamId": team, "won": wins[team] == 13, "roundsWon": wins[team]} for team in wins],
             "roundResults": rounds})

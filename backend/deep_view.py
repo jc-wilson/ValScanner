@@ -1,69 +1,88 @@
 """Turn Deep Insight match summaries into what the page shows. No Qt needed.
 
-``build`` returns the summary line, the "how to play them" list and one entry per
+``build`` returns the summary line, up to three tips, the account check and one entry per
 dashboard card. Each card has ``blocks``: the detail shown when it is clicked.
 """
 from collections import Counter, defaultdict
 from datetime import datetime
+import math
 
 from backend import assets
 from backend.players import build_row, stat_band
-from core.deep_insight import RANGES, SHOTGUNS, compare, rate, total
+from core import account_check, minimap
+from core.deep_insight import RANGES, SHOTGUNS, compare, rate, spot_keys, total
 from core.rank_history import IRON_1, tier_name
 
 FEW_GAMES = 5               # agents and maps with fewer games are greyed out
 MIN_GAMES = 8               # below this there isn't enough to call anything a habit
-CLEAR_Z = 2.0               # how far from normal counts. In real matches, about 6 in 7 of
-MIN_CHANGE = 0.2            # these were still true in the player's other games.
-SURE_Z = 3.0
+MAX_TIPS = 3
+CLEAR_Z, SURE_Z = 2.0, 3.0  # how far from normal counts, and counts as clear
+MIN_CHANGE = 0.2
+# Map tips need this many games there, with the habit showing in at least three of them.
+MAP_GAMES, MAP_HABIT_GAMES = 4, 3
 SITE_SHARE, SITE_ROUNDS = 0.7, 15
+SPOT_FIGHTS, SPOT_LIFT = 5, 2.0
 DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+ATTACK, DEFEND, ALWAYS = "When you attack", "When you defend", "Any round"
 
-# key, counts to compare, icon, then (title, advice) when it is above and below normal.
-# {own} and {normal} are percentages. None means that direction isn't worth telling anyone.
+# Rules for a tip, from "Deep analysis: tips on how to beat a player": you can act on it, alone,
+# before the round starts, and it names a place, time, range or gun. Each one here was also
+# tested on 107 real players: tips made from older games had to hold in their newest five.
+#
+# Tested and left out, because they didn't hold: swinging after they get a kill, expecting them
+# back in the same spot, where they play after a plant, and who wins at which range.
+#
+# key, topic (only the clearest tip of a topic is shown), when, counts to compare, evidence,
+# then (title, advice) above and below normal. None means there's nothing to do about it.
 RULES = (
-    ("push", "pushes", "rounds_def", "{own} of defence rounds have an early fight in a forward spot. Normal is {normal}.",
-     ("Pushes early on defence", "Hold your angle for the first 20 seconds and let them come to you."),
-     ("Never pushes on defence", "You can take space early. Expect them deep on site.")),
-    ("early_atk", "early_atk", "rounds_atk", "In a fight within 20 seconds in {own} of attack rounds. Normal is {normal}.",
-     ("Fast on attack", "Be set up early, with utility ready for the rush."),
-     ("Slow on attack", "Don't over-rotate early. Their fights come late in the round.")),
-    ("entry", "first_fights_atk", "rounds_atk", "Takes the first fight in {own} of attack rounds. Normal is {normal}.",
-     ("First in on attack", "Set up a crossfire so the first kill gets traded."),
-     ("Lets others go first on attack", "Don't relax after the first kill. They come in behind it.")),
-    ("opening_def", "first_fights_def", "rounds_def", "Takes the first fight in {own} of defence rounds. Normal is {normal}.",
-     ("Looks for the first fight on defence", "Don't peek them alone. Flash or go in pairs."),
+    ("push", "their defence", ATTACK, "pushes", "rounds_def", "Pushes up early in {own} of defence rounds. Normal is {normal}.",
+     ("Hold for a push in the first 20 seconds", "Aim at the way they'd come from and let them walk into you."),
+     ("Take space in the first 20 seconds", "They stay back, so you can move up without meeting them.")),
+    ("early_def", "their defence", ATTACK, "early_def", "rounds_def", "Fights in the first 20 seconds of {own} of defence rounds. Normal is {normal}.",
+     ("Expect a fight in the first 20 seconds", "Have your gun up from the start. Don't run in with your knife out."),
+     ("Move up in the first 20 seconds", "They wait on site. Slow down once you get close to it.")),
+    ("opening_def", "their defence", ATTACK, "first_fights_def", "rounds_def", "Takes the first fight in {own} of defence rounds. Normal is {normal}.",
+     ("Don't be the first to peek", "They look for the first fight. Hold still and make them come to you."),
      None),
-    ("dies_first", "first_deaths", "rounds", "First to die in {own} of rounds. Normal is {normal}.",
-     ("Often dies first", "Look for the early pick. They give it away more than most."),
-     ("Rarely dies first", "They won't hand you an opening. Pick on someone else first.")),
-    ("lurk", "alone_atk", "placed_atk", "Far from teammates in {own} of attack rounds. Normal is {normal}.",
-     ("Lurks on attack", "Keep someone watching the flank until you've seen them."),
-     ("Stays with the team on attack", "Expect to be traded. Use utility on the group, not a solo peek.")),
-    ("solo_def", "alone_def", "placed_def", "Far from teammates in {own} of defence rounds. Normal is {normal}.",
-     ("Holds alone on defence", "Hit their spot with two or more. Help takes a while to arrive."),
-     ("Plays close to teammates on defence", "Clear for a second player before you swing.")),
-    ("operator", "rounds_with_Operator", "rounds", "Has an Operator in {own} of rounds. Normal is {normal}.",
-     ("Operator player", "Smoke or flash long angles and don't dry peek."),
+    ("solo_def", "their company", ATTACK, "alone_def", "placed_def", "Over 25 m from teammates in {own} of defence rounds. Normal is {normal}.",
+     ("Take the fight, they'll be alone", "You can stay in the open after killing them. Nobody is close enough to trade."),
+     ("Expect a second player within 25 m", "Get back behind cover as soon as you kill them.")),
+    ("early_atk", "their attack", DEFEND, "early_atk", "rounds_atk", "Fights in the first 20 seconds of {own} of attack rounds. Normal is {normal}.",
+     ("Be in position before 20 seconds", "They go in fast. Set up straight away and skip the early peek."),
+     ("Stay on your site past 20 seconds", "They come late, so don't rotate just because it's quiet.")),
+    ("entry", "their attack", DEFEND, "first_fights_atk", "rounds_atk", "Takes the first fight in {own} of attack rounds. Normal is {normal}.",
+     ("Aim at the entrance, they come in first", "Hold an angle they have to walk into, not one they expect."),
+     ("Stay hidden after the first enemy", "They follow behind. Don't show yourself until they're in too.")),
+    ("lurk", "their flank", DEFEND, "alone_atk", "placed_atk", "Over 25 m from teammates in {own} of attack rounds. Normal is {normal}.",
+     ("Watch your flank", "They go off on their own. Look behind you before you rotate."),
+     ("Expect them with their team", "Fall back after one kill. The next enemy is right behind.")),
+    ("flank", "their flank", DEFEND, "kills_alone_atk", "kills_placed_atk", "{own} of their attack kills come over 25 m from teammates. Normal is {normal}.",
+     ("Watch your flank", "Their kills come from where their team isn't. Look behind you before you rotate."),
      None),
-    ("close_guns", "shotgun_rounds", "rounds", "Has a Judge or Bucky in {own} of rounds. Normal is {normal}.",
-     ("Likes shotguns", "Keep your distance and clear close corners with utility."),
+    ("operator", "their gun", ALWAYS, "full_buys_operator", "full_buys", "Has an Operator on {own} of full buys. Normal is {normal}.",
+     ("Don't dry peek long angles on full buys", "Use smoke, a flash or a close route instead."),
      None),
-    ("close", "fights_Close", "fights", "{own} of their fights are within 15 m. Normal is {normal}.",
-     ("Prefers close fights", "Hold longer angles and make them cross open ground."),
-     ("Avoids close fights", "Get close. Use smokes to shorten the distance.")),
-    ("clutch", "clutches_won", "clutches", "Wins {own} of rounds when last alive. Normal is {normal}.",
-     ("Strong in clutches", "Don't take them on one at a time. Push together and trade."),
+    ("shotguns", "their gun", ALWAYS, "shotgun_rounds", "rounds", "Has a Judge or Bucky in {own} of rounds. Normal is {normal}.",
+     ("Stay over 10 m away and check corners", "They like shotguns. Fight them across open ground."),
      None),
-    ("untraded", "deaths_traded", "round_deaths", "{own} of their deaths get traded. Normal is {normal}.",
-     None,
-     ("Rarely gets traded", "Killing them is low risk. You can hold your ground after.")),
-    ("survives", "survived", "rounds", "Still alive at the end of {own} of rounds. Normal is {normal}.",
-     ("Hard to kill", "They play for late rounds. Save utility to find them."),
+    ("phantom", "their range", ALWAYS, "full_buys_phantom", "full_buys_rifle", "Picks the Phantom in {own} of rifle rounds. Normal is {normal}.",
+     ("Fight from over 20 m with a Vandal", "At that range, one Phantom headshot won't kill you through full shields. Yours will."),
      None),
-    ("multi", "multi_kills", "rounds", "Gets 3 or more kills in {own} of rounds. Normal is {normal}.",
-     ("Takes over rounds", "Spread out. Don't let them find you one after another."),
-     None),
+    ("long", "their range", ALWAYS, "fights_Long", "fights", "{own} of their fights are over 30 m. Normal is {normal}.",
+     ("Get within 15 m", "They like long fights. Use corners and smokes so they can't see you from far away."),
+     ("Fight from over 30 m", "They avoid long fights, so hold the longest angle you can.")),
+    ("close", "their range", ALWAYS, "fights_Close", "fights", "{own} of their fights are within 15 m. Normal is {normal}.",
+     ("Fight from over 15 m", "They like it close. Hold angles where they have to cross open ground."),
+     ("Get within 15 m", "They avoid close fights. Use corners and smokes to get near.")),
+)
+
+# Worth knowing, but nothing you can do about it alone before the round.
+HABITS = (
+    ("Clutches", "clutches_won", "clutches", "Wins {own} of rounds when last alive. Normal is {normal}."),
+    ("Big rounds", "multi_kills", "rounds", "Gets 3 or more kills in {own} of rounds. Normal is {normal}."),
+    ("Survival", "survived", "rounds", "Still alive at the end of {own} of rounds. Normal is {normal}."),
+    ("First deaths", "first_deaths", "rounds", "First to die in {own} of rounds. Normal is {normal}."),
+    ("Trades", "deaths_traded", "round_deaths", "{own} of their deaths get traded. Normal is {normal}."),
 )
 
 
@@ -90,54 +109,127 @@ def _totals(matches):
     return _add_combined(total(matches)), _add_combined(total(matches, "others"))
 
 
-# --- how to play them ----------------------------------------------------------------
+# --- how to beat them ----------------------------------------------------------------
 
-def find_insights(matches, current_map=""):
-    """The habits that stand out from the other players in their matches, clearest first."""
+def _stands_out(result):
+    return result is not None and abs(result[2]) >= CLEAR_Z and abs(result[0] - result[1]) >= result[1] * MIN_CHANGE
+
+
+def find_tips(matches, current_map=""):
+    """Every tip that applies, clearest first, with one per topic. The page shows the first three."""
+    if len(matches) < MIN_GAMES:
+        return []
+    mine, others = _totals(matches)
+    found = map_tips(matches, current_map)
+    for key, topic, when, part, whole, evidence, high, low in RULES:
+        result = compare(mine, others, part, whole)
+        words = None if result is None else high if result[2] > 0 else low
+        if words is None or not _stands_out(result):
+            continue
+        own, normal, z, _ = result
+        found.append({"key": key, "topic": topic, "when": when, "title": words[0], "advice": words[1],
+                      "evidence": evidence.format(own=_share(own), normal=_share(normal)), "weight": abs(z), "sure": abs(z) >= SURE_Z})
+    found.sort(key=lambda item: -item["weight"])
+    topics, tips = set(), []
+    for item in found:
+        if item["topic"] not in topics:
+            topics.add(item["topic"])
+            tips.append(item)
+    return tips
+
+
+def other_habits(matches):
     if len(matches) < MIN_GAMES:
         return []
     mine, others = _totals(matches)
     found = []
-    for key, part, whole, evidence, high, low in RULES:
+    for title, part, whole, text in HABITS:
         result = compare(mine, others, part, whole)
+        if _stands_out(result):
+            found.append({"title": title, "text": text.format(own=_share(result[0]), normal=_share(result[1]))})
+    return found
+
+
+def map_tips(matches, current_map):
+    """Tips about places, for the map being played right now."""
+    games = [m for m in matches if current_map and m["map"] == current_map]
+    if len(games) < MAP_GAMES:
+        return []
+    tips = []
+    for side, when, topic, title, advice in (
+            ("def", ATTACK, "their defence", "Aim at {spot} for the first 20 seconds", "They like to fight there early when they defend."),
+            ("atk", DEFEND, "their attack", "Hold {spot} for the first 20 seconds", "They like to come through there early when they attack.")):
+        spot = _favourite_spot(games, side)
+        if spot:
+            name, count, whole, normal, z = spot
+            tips.append({"key": f"spot_{side}", "topic": topic, "when": when, "title": title.format(spot=name), "advice": advice,
+                         "evidence": f"{count} of their {whole} early fights on {current_map} are there. Normal is {_share(normal)}.",
+                         "weight": z, "sure": True})
+    for side, when, title, advice, doing in (
+            ("def", ATTACK, "Expect them on {site}", "Clear {site} carefully, or go somewhere else to avoid them.", "defence"),
+            ("atk", DEFEND, "Start on {site}", "They nearly always attack it. Start somewhere else to avoid them.", "attack")):
+        site = _favourite_site(games, side)
+        if site:
+            name, count, whole, z = site
+            tips.append({"key": f"site_{side}", "topic": f"site_{side}", "when": when, "title": title.format(site=name), "advice": advice.format(site=name),
+                         "evidence": f"Near {name} at the first kill in {count} of {whole} {doing} rounds on {current_map}.", "weight": z, "sure": False})
+    return tips
+
+
+def _favourite_spot(games, side):
+    """Where they fight early far more than others do: (place, count, all their early fights, normal share, z)."""
+    mine, others, seen_in = Counter(), Counter(), Counter()
+    for game in games:
+        spots = Counter(key for event in game["events"] for key in spot_keys(event) if key[:2] == ("early", side))
+        mine.update(spots)
+        seen_in.update(spots.keys())
+        others.update({key: count for key, count in game["others_spots"].items() if key[:2] == ("early", side)})
+    whole, others_whole = mine["early", side, ""], others["early", side, ""]
+    best = None
+    for (_, _, place), count in mine.items():
+        key = ("early", side, place)
+        if not place or count < SPOT_FIGHTS or seen_in[key] < MAP_HABIT_GAMES or not others_whole:
+            continue
+        own, normal = count / whole, others[key] / others_whole
+        spread = min(max(normal, 0.02), 0.98)
+        z = (own - normal) / math.sqrt(spread * (1 - spread) / whole)
+        if own >= normal * SPOT_LIFT and z >= SURE_Z and (best is None or z > best[4]):
+            best = (place, count, whole, normal, z)
+    return best
+
+
+def _favourite_site(games, side):
+    mine, others = total(games), total(games, "others")
+    whole = mine[f"seen_{side}"]
+    if whole < SITE_ROUNDS:
+        return None
+    site = max("ABC", key=lambda name: mine[f"seen_{side}_{name}"])
+    part = f"seen_{side}_{site}"
+    shown_in = sum(game["mine"][part] * 2 > game["mine"][f"seen_{side}"] for game in games)
+    result = compare(mine, others, part, f"seen_{side}")
+    if mine[part] / whole < SITE_SHARE or shown_in < MAP_HABIT_GAMES or result is None or result[2] < CLEAR_Z:
+        return None
+    return site, mine[part], whole, result[2]
+
+
+# --- is it really them? ------------------------------------------------------------------
+
+def account(matches, player):
+    """Smurf and someone-else chances, ready to show."""
+    def entry(title, result, needed):
         if result is None:
-            continue
-        own, normal, z, _ = result
-        words = high if z > 0 else low
-        if words is None or abs(z) < CLEAR_Z or abs(own - normal) < normal * MIN_CHANGE:
-            continue
-        found.append({
-            "key": key, "title": words[0], "advice": words[1],
-            "evidence": evidence.format(own=_share(own), normal=_share(normal)), "weight": abs(z),
-            # Clutches are rare, so even a big difference is less certain.
-            "sure": abs(z) >= SURE_Z and key != "clutch",
-        })
-    # These two say the same thing. Keep the one that is further from normal.
-    for first, second in (("entry", "early_atk"), ("push", "opening_def"), ("lurk", "untraded")):
-        pair = [item for item in found if item["key"] in (first, second)]
-        if len(pair) == 2:
-            found.remove(min(pair, key=lambda item: item["weight"]))
-    found.sort(key=lambda item: -item["weight"])
-    site = site_insight(matches, current_map)
-    return ([site] if site else []) + found
-
-
-def site_insight(matches, current_map):
-    """Which site they defend on the map being played right now."""
-    if not current_map:
-        return None
-    held = total([m for m in matches if m["map"] == current_map])
-    if held["held"] < SITE_ROUNDS:
-        return None
-    area = max("ABC", key=lambda name: held[f"held_{name}"])
-    share = held[f"held_{area}"] / held["held"]
-    if share < SITE_SHARE:
-        return None
-    return {
-        "key": "site", "weight": 99, "sure": False, "title": f"Usually defends {area} on {current_map}",
-        "evidence": f"Near {area} at the first kill in {held[f'held_{area}']} of {held['held']} defence rounds here.",
-        "advice": f"Expect them on {area}. Go elsewhere if you'd rather avoid them.",
-    }
+            return {"title": title, "value": "?", "band": "", "note": f"Needs {needed} ranked games", "signals": []}
+        chance = result["chance"]
+        games = result.get("games")
+        return {
+            "title": title, "value": percent(chance), "band": "bad" if chance >= 0.6 else "ok" if chance >= 0.3 else "",
+            "note": ("Likely" if chance >= 0.6 else "Possible" if chance >= 0.3 else "Unlikely")
+            + (f", from their last {games} games" if games and chance >= 0.3 else ""),
+            "signals": result["signals"],
+        }
+    history = (player or {}).get("rank_history") or {}
+    return [entry("Smurf", account_check.smurf(matches, history), account_check.MIN_GAMES),
+            entry("Someone else playing", account_check.someone_else(matches), account_check.MIN_COMPARE)]
 
 
 # --- blocks ------------------------------------------------------------------------------
@@ -367,10 +459,11 @@ def _guns(mine, others):
 
 
 def _positioning(matches, mine, others, current_map):
-    held = Counter({f"{name} site" if name != "Mid" else "Mid": mine[f"held_{name}"] for name in ("A", "B", "C", "Mid")})
+    held = Counter({f"{name} site" if name != "Mid" else "Mid": mine[f"seen_def_{name}"] for name in ("A", "B", "C", "Mid")})
     maps = []
     for name, record, games in _grouped(matches, "map"):
-        dots = [{"x": e["at"][0], "y": e["at"][1], "won": e["won"], "side": e["side"], "early": e["seconds"] <= 20}
+        right, down = minimap.shift(name, [e["at"] for game in games for e in game["events"] if e["at"]])
+        dots = [{"x": e["at"][0] + right, "y": e["at"][1] + down, "won": e["won"], "side": e["side"], "early": e["seconds"] <= 20}
                 for game in games for e in game["events"] if e["at"]]
         if not dots:
             continue
@@ -454,15 +547,15 @@ def build(matches, player=None, current_map=""):
     agent = str((player or {}).get("agent") or "")
     agent = agent if agent in assets.agent_names() else ""
     record = _record(matches)
-    insights = find_insights(matches, current_map)
+    tips = find_tips(matches, current_map)
     dates = [datetime.fromtimestamp(m["time"]).strftime("%d %b").lstrip("0") for m in (matches[-1], matches[0]) if m["time"]]
     span = " to ".join(dict.fromkeys(dates))
-    if insights:
+    if tips:
         note = ""
     elif len(matches) < MIN_GAMES:
         note = f"Only {_plural(len(matches), 'ranked game')}, which isn't enough to call anything a habit."
     else:
-        note = "Nothing stands out. They play much like everyone else in their matches."
+        note = "No clear habits. They play much like everyone else in their games."
     cards = [_rank(player), _performance(matches, mine, others), _agents(matches, agent), _maps(matches, current_map),
              _style(mine, others), _guns(mine, others), _positioning(matches, mine, others, current_map), _activity(matches)]
     return {
@@ -470,7 +563,10 @@ def build(matches, player=None, current_map=""):
         "summary": "  ·  ".join(filter(None, [
             _plural(len(matches), "ranked game"), span, f"{record['wins']} won, {record['losses']} lost"
             + (f", {record['draws']} drawn" if record["draws"] else "")])),
-        "insights": insights,
-        "insightNote": note,
+        "tips": tips[:MAX_TIPS],
+        "moreTips": tips[MAX_TIPS:],
+        "tipNote": note,
+        "habits": other_habits(matches),
+        "account": account(matches, player),
         "cards": [card for card in cards if card],
     }

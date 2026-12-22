@@ -1,6 +1,7 @@
 """Deep Insight: reading matches, finding habits and loading them from Riot. No Qt window or network."""
 
 import asyncio
+from collections import Counter
 import json
 import time
 import unittest
@@ -8,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from backend import deep_view
-from core import deep_insight
+from core import account_check, deep_insight, minimap
 from core.api_client import ValoRank
 from core.demo_data import build_demo_match, build_demo_reports
 from core.weapons import WEAPON_IDS
@@ -100,6 +101,12 @@ class ReadMatchTests(unittest.TestCase):
         mine = read([game_round("Blue", "Defender", [kill(10, "me", "mate"), kill(20, "nobody", "foe", {"nobody": (0, 0)})])])["mine"]
         self.assertEqual((mine["first_fights"], mine["kills_seen"]), (0, 0))
 
+    def test_summits_misplaced_spawn_is_corrected(self):
+        maps = deep_insight.Lookups([], [dict(MAP, displayName="Summit")]).maps["map-1"]
+        self.assertEqual(maps["attack"], {"x": 650, "y": 5900})
+        self.assertEqual(maps["defence"], {"x": 0, "y": 0})
+        self.assertEqual(LOOKUPS.map("map-1")["attack"], {"x": 10000, "y": 0})
+
     def test_unusable_matches(self):
         self.assertIsNone(deep_insight.read_match({}, "me", LOOKUPS))
         self.assertIsNone(deep_insight.read_match(match([]), "me", LOOKUPS))
@@ -111,34 +118,114 @@ class ReadMatchTests(unittest.TestCase):
         self.assertTrue(deep_view.build([result])["cards"])
 
 
-class InsightTests(unittest.TestCase):
+class TipTests(unittest.TestCase):
     def games(self, count, eager):
         first = [kill(10, "me", "foe"), kill(30, "mate", "foe2")] if eager else [kill(10, "mate", "foe"), kill(30, "mate", "foe2")]
         return [read([game_round("Blue", "Attacker", first)] * 10, number=n) for n in range(count)]
 
-    def test_a_clear_habit_is_found_and_described(self):
-        found = {item["key"]: item for item in deep_view.find_insights(self.games(10, True))}
-        self.assertTrue({"entry", "early_atk"} & set(found))
-        for item in found.values():
-            self.assertNotIn("{", item["evidence"])
-            self.assertTrue(item["title"] and item["advice"])
+    def test_a_clear_habit_becomes_a_tip(self):
+        tips = deep_view.find_tips(self.games(10, True))
+        self.assertTrue({"entry", "early_atk"} & {tip["key"] for tip in tips})
+        for tip in tips:
+            self.assertNotIn("{", tip["evidence"] + tip["title"] + tip["advice"])
+            self.assertIn(tip["when"], ("When you attack", "When you defend", "Any round"))
+
+    def test_the_page_shows_three_at_most_and_one_per_topic(self):
+        report = deep_view.build(self.games(12, True))
+        self.assertLessEqual(len(report["tips"]), 3)
+        topics = [tip["topic"] for tip in report["tips"] + report["moreTips"]]
+        self.assertEqual(len(topics), len(set(topics)))
+
+    def test_no_tip_needs_teammates(self):
+        for rule in deep_view.RULES:
+            for words in filter(None, rule[6:]):
+                text = " ".join(words).lower()
+                for phrase in ("crossfire", "trade it", "in pairs", "together", "ask ", "teammate"):
+                    self.assertNotIn(phrase, text, rule[0])
 
     def test_too_few_games_says_so(self):
         report = deep_view.build(self.games(3, True))
-        self.assertEqual(report["insights"], [])
-        self.assertIn("Only 3 ranked games", report["insightNote"])
+        self.assertEqual((report["tips"], report["moreTips"], report["habits"]), ([], [], []))
+        self.assertIn("Only 3 ranked games", report["tipNote"])
 
-    def test_playing_like_everyone_else_gives_no_habits(self):
+    def test_playing_like_everyone_else_gives_no_tips(self):
         same = {"mine": {"rounds": 1000, "first_deaths": 100, "survived": 270}, "others": {"rounds": 9000, "first_deaths": 900, "survived": 2430}}
         matches = [dict(same, map="X") if n == 0 else {"mine": {}, "others": {}, "map": "X"} for n in range(10)]
-        self.assertEqual(deep_view.find_insights(matches), [])
+        self.assertEqual(deep_view.find_tips(matches), [])
+        self.assertEqual(deep_view.other_habits(matches), [])
 
-    def test_site_only_counts_the_map_being_played(self):
-        rounds = [game_round("Blue", "Defender", [kill(10, "me", "foe")])] * 10
-        matches = [read(rounds, number=n) for n in range(2)]
-        self.assertEqual(deep_view.site_insight(matches, "Testville")["title"], "Usually defends A on Testville")
-        self.assertIsNone(deep_view.site_insight(matches, "Bind"))
-        self.assertIsNone(deep_view.site_insight(matches[:1], "Testville"))     # only 10 rounds
+    def test_map_tips_need_four_games_on_the_map_being_played(self):
+        # Everyone else fights somewhere else, so A is theirs.
+        rounds = [game_round("Blue", "Defender", [
+            kill(10, "me", "foe", {"mate": (2000, -3000)}), kill(12, "mate", "foe2", {"mate": (2000, -3000)})])] * 10
+        matches = [read(rounds, number=n) for n in range(4)]
+        self.assertIn("Expect them on A", [tip["title"] for tip in deep_view.map_tips(matches, "Testville")])
+        self.assertIn("Aim at A Site for the first 20 seconds", [tip["title"] for tip in deep_view.map_tips(matches, "Testville")])
+        self.assertEqual(deep_view.map_tips(matches[:3], "Testville"), [])
+        self.assertEqual(deep_view.map_tips(matches, "Bind"), [])
+
+
+class AccountTests(unittest.TestCase):
+    def games(self, count=30, agent="Jett", level=400, windows="10.0.19045.1", **changes):
+        base = read([game_round("Blue", "Defender", [kill(10, "me", "foe"), kill(30, "foe2", "mate")])] * 10)
+        return [dict(base, time=1797800000 - n * 86400, agent=agent, level=level, windows=windows, **changes) for n in range(count)]
+
+    def history(self, tier=18, games=900, earned=(18, -18)):
+        return {"career": [{"act": f"A{n}", "tier": tier, "rr": 50, "games": games // 9, "wins": games // 18} for n in range(9)],
+                "recent": [{"tier": tier, "rr": 50, "earned": earned[n % 2]} for n in range(50)]}
+
+    def test_old_account_is_unlikely_and_new_climbing_one_is_not(self):
+        normal = account_check.smurf(self.games(), self.history())
+        self.assertLess(normal["chance"], 0.1)
+        fresh = {"career": [{"act": "A1", "tier": 21, "rr": 50, "games": 60, "wins": 42}],
+                 "recent": [{"tier": 21, "rr": 50, "earned": 28 if n % 4 else -14} for n in range(50)]}
+        smurf = account_check.smurf(self.games(level=45), fresh)
+        self.assertGreater(smurf["chance"], 0.6)
+        self.assertIn("Account level 45", [signal["text"] for signal in smurf["signals"]])
+
+    def test_a_low_level_means_less_in_iron(self):
+        chance = lambda tier: account_check.smurf(self.games(level=30), self.history(tier=tier, games=90))["chance"]
+        self.assertLess(chance(4), chance(20))
+
+    def test_climb_compares_the_last_25_with_the_25_before(self):
+        recent = [{"earned": 2}] * 25 + [{"earned": 10}] * 25      # oldest first
+        self.assertEqual(account_check.climb(recent), (10, 2))
+        self.assertIsNone(account_check.climb(recent[:10]))
+        self.assertEqual(account_check.climb(recent[:20]), (2, None))
+
+    def test_a_swapped_player_is_noticed(self):
+        same = account_check.someone_else(self.games())
+        self.assertLess(same["chance"], 0.1)
+        changed = self.games()
+        for game in changed[:8]:
+            game.update(agent="Sage", server="Tokyo", time=game["time"] + 12 * 3600,
+                        mine=game["mine"] + Counter(hits=200, heads=0, first_fights=0))
+        swapped = account_check.someone_else(changed)
+        self.assertGreater(swapped["chance"], 0.6)
+        self.assertIn("Different agents: mostly Sage, was Jett", [signal["text"] for signal in swapped["signals"]])
+
+    def test_windows_updates_are_not_a_second_pc(self):
+        def games(*versions):       # oldest first
+            return [{"time": n, "windows": version} for n, version in enumerate(versions)]
+        self.assertFalse(account_check.two_pcs(games("10.0.19045.1", "10.0.19045.1", "10.0.26100.1")))
+        self.assertTrue(account_check.two_pcs(games("10.0.26100.1", "10.0.19045.1")))
+        self.assertTrue(account_check.two_pcs(games("10.0.19045.1", "10.0.26100.1", "10.0.19045.1")))
+        self.assertFalse(account_check.two_pcs(games("", "")))
+
+    def test_too_few_games(self):
+        self.assertIsNone(account_check.smurf(self.games(5)))
+        self.assertIsNone(account_check.someone_else(self.games(15)))
+
+
+class MinimapTests(unittest.TestCase):
+    def test_only_sunset_moves_and_the_kills_decide(self):
+        self.assertEqual(minimap.shift("Bind", [(0.5, 0.5)]), (0.0, 0.0))
+        grid = [[int(row, 16) >> (minimap.SIZE - 1 - x) & 1 for x in range(minimap.SIZE)] for row in minimap._WALKABLE["Sunset"]]
+        self.assertEqual(len(grid), minimap.SIZE)
+        on_map = [((x + 0.5) / minimap.SIZE, (y + 0.5) / minimap.SIZE) for y, row in enumerate(grid) for x, walkable in enumerate(row) if walkable]
+        right, down = minimap.SHIFTS["Sunset"]
+        self.assertEqual(minimap.shift("Sunset", on_map), (0.0, 0.0))
+        self.assertEqual(minimap.shift("Sunset", [(x - right, y - down) for x, y in on_map]), (right, down))
 
 
 class DemoTests(unittest.TestCase):
@@ -228,12 +315,16 @@ class ControllerTests(unittest.IsolatedAsyncioTestCase):
 
         class Page:
             startDeep, _load_deep, _watch_deep_limit = AppController.startDeep, AppController._load_deep, AppController._watch_deep_limit
+            _count_down_deep, _close_deep, _open_deep = AppController._count_down_deep, AppController._close_deep, AppController._open_deep
+            _set, _active = AppController._set, staticmethod(AppController._active)
+            _deep_rank_history = AsyncMock()
             deepStatus, deepReport, _spawn = AppController.deepStatus, AppController.deepReport, AppController._spawn
 
         page = Page()
         page._demo, page._deep, page._tasks, page._map_name = False, {}, set(), "Testville"
         page.valo_rank = SimpleNamespace(frontend_data={"me": {"puuid": "me"}}, deep_matches=loader, rate_limited_until=0.0)
-        page.deepChanged = MagicMock()
+        page.deepChanged = page.deepWaitChanged = MagicMock()
+        page._deep_wait, page._deep_match_id, page._deep_wait_task = 0, None, None
         return page
 
     async def finish(self, page):
@@ -252,6 +343,32 @@ class ControllerTests(unittest.IsolatedAsyncioTestCase):
             loader.assert_awaited_once()
             self.assertEqual(bool(page.deepReport("me")), state == "ready")
         self.assertEqual(await self.finish(self.controller(AsyncMock(side_effect=RuntimeError("no")))), "error")
+
+    async def test_closed_until_65_seconds_into_a_game(self):
+        import backend.controller as module
+        self.assertEqual(module.DEEP_WAIT_SECONDS, 65)
+        loader = AsyncMock(return_value=([], 0))
+        page = self.controller(loader)
+        page.valo_rank.frontend_data["you"] = {"puuid": "you"}
+        page._close_deep("m1")                  # agent select
+        self.assertEqual(page._deep_wait, -1)
+        with patch.object(module, "DEEP_WAIT_SECONDS", 0.3):
+            page._count_down_deep("m1")         # the game starts
+            first = page._deep_wait_task
+            page._count_down_deep("m1")         # refreshing the same game doesn't start it again
+            page._close_deep("m1")
+            self.assertIs(page._deep_wait_task, first)
+            for puuid in ("me", "you"):
+                page.startDeep(puuid)
+                self.assertEqual(page.deepStatus(puuid)["state"], "waiting")
+            loader.assert_not_awaited()
+            await first
+        self.assertEqual(page._deep_wait, 0)
+        self.assertEqual(page.deepStatus("me")["state"], "")
+        await page._deep["you"]["task"]         # only the last one picked starts by itself
+        loader.assert_awaited_once()
+        page._close_deep("m2")
+        self.assertEqual(page._deep_wait, -1)
 
     async def test_unknown_players_are_ignored(self):
         page = self.controller(AsyncMock())

@@ -16,6 +16,8 @@ Item {
     readonly property bool ready: progress.state === "ready" && report.cards !== undefined
     readonly property var card: ready ? report.cards.find(c => c.key === section) || null : null
     readonly property bool narrow: width < 1100
+    readonly property string waitText: backend.deepWait < 0 ? "Opens 65 seconds after the game starts."
+                                     : backend.deepWait > 0 ? "Opens in " + backend.deepWait + " seconds." : ""
 
     // Opening a player reads their games straight away, unless that's already done.
     function openPlayer(id) {
@@ -51,6 +53,7 @@ Item {
     Connections {
         target: backend
         function onDeepChanged(id) { if (id === page.puuid) page.reload() }
+        function onRankHistoryLoaded(id) { if (id === page.puuid && page.ready && page.section !== "positioning") page.reload() }
     }
     Shortcut {
         sequences: ["Escape"]
@@ -95,7 +98,7 @@ Item {
             }
             Text {
                 visible: text !== ""
-                text: entry.status.state === "ready" ? "Ready" : entry.status.state === "loading" ? "Reading..." : ""
+                text: entry.status.state === "ready" ? "Ready" : entry.status.state === "loading" ? "Reading..." : entry.status.state === "waiting" ? "Waiting" : ""
                 color: Theme.accent
                 font.pixelSize: Theme.fontSmall + 1
                 font.weight: Font.DemiBold
@@ -129,7 +132,7 @@ Item {
     }
 
     // --- dashboard pieces ------------------------------------------------------------
-    component InsightRow: RowLayout {
+    component TipRow: RowLayout {
         id: insight
         required property var modelData
         Layout.fillWidth: true
@@ -152,6 +155,7 @@ Item {
                     font.weight: Font.Bold
                     elide: Text.ElideRight
                 }
+                Pill { text: insight.modelData.when; fg: Theme.textDim; bg: Theme.cardHover }
                 Pill {
                     visible: !insight.modelData.sure
                     text: "Likely"
@@ -164,6 +168,67 @@ Item {
             }
             Text { Layout.fillWidth: true; text: insight.modelData.advice; color: Theme.text; font.pixelSize: Theme.fontBody; wrapMode: Text.WordWrap }
             Text { Layout.fillWidth: true; text: insight.modelData.evidence; color: Theme.textMuted; font.pixelSize: Theme.fontSmall + 1; wrapMode: Text.WordWrap }
+        }
+    }
+
+    component AccountCard: AbstractButton {
+        id: account
+        implicitHeight: accountColumn.implicitHeight + 36
+        hoverEnabled: true
+        Accessible.name: "Account check"
+        onClicked: page.section = "account"
+        background: Rectangle {
+            radius: Theme.radiusLarge
+            color: account.hovered ? Theme.card : Theme.panel
+            border.width: 1
+            border.color: account.hovered ? Theme.borderStrong : Theme.border
+        }
+        contentItem: Item {
+            ColumnLayout {
+                id: accountColumn
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 18
+                spacing: 14
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Icon { name: "search"; color: Theme.accent; size: 17 }
+                    Text { Layout.fillWidth: true; text: "Account check"; color: Theme.textDim; font.pixelSize: Theme.fontBody; font.weight: Font.DemiBold }
+                    Icon { name: "chevron-right"; color: account.hovered ? Theme.text : Theme.textMuted; size: 16 }
+                }
+                Repeater {
+                    model: page.ready ? page.report.account : []
+                    delegate: RowLayout {
+                        id: chance
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 14
+                        Text {
+                            Layout.preferredWidth: 74
+                            text: chance.modelData.value
+                            color: chance.modelData.band ? Theme.band(chance.modelData.band) : Theme.text
+                            font.pixelSize: 30
+                            font.weight: Font.Bold
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+                            Text { Layout.fillWidth: true; text: chance.modelData.title; color: Theme.text; font.pixelSize: Theme.fontBody; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                            Text {
+                                Layout.fillWidth: true
+                                text: chance.modelData.signals.length > 0 ? chance.modelData.signals[0].text : chance.modelData.note
+                                color: Theme.textMuted
+                                font.pixelSize: Theme.fontSmall + 1
+                                wrapMode: Text.WordWrap
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -262,7 +327,8 @@ Item {
             Text { text: "Deep Insight"; color: Theme.text; font.pixelSize: Theme.fontTitle; font.weight: Font.Bold }
             Text {
                 Layout.fillWidth: true
-                text: page.everyone.length > 0 ? "Pick a player to read their last 50 ranked games."
+                text: page.everyone.length > 0 && page.waitText ? page.waitText + " You can pick a player now and it will start by itself."
+                                               : page.everyone.length > 0 ? "Pick a player to read their last 50 ranked games."
                                                : "Load into a match, then pick a player here to read their last 50 ranked games."
                 color: Theme.textDim
                 font.pixelSize: Theme.fontBody
@@ -358,7 +424,7 @@ Item {
             Layout.fillWidth: true
             spacing: 6
             Repeater {
-                model: page.ready ? [{ key: "insights", title: "How to play them" }].concat(page.report.cards) : []
+                model: page.ready ? [{ key: "tips", title: "How to beat them" }, { key: "account", title: "Account check" }].concat(page.report.cards) : []
                 delegate: AppButton {
                     required property var modelData
                     compact: true
@@ -379,7 +445,8 @@ Item {
                 spacing: 16
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: page.progress.state === "loading" ? "Reading their ranked games"
+                    text: page.progress.state === "waiting" ? "Waiting to start"
+                        : page.progress.state === "loading" ? "Reading their ranked games"
                         : page.progress.state === "empty" ? "No ranked games" : "Couldn't read their games"
                     color: Theme.text
                     font.pixelSize: Theme.fontLarge + 3
@@ -399,7 +466,10 @@ Item {
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: page.progress.message || ""
+                    horizontalAlignment: Text.AlignHCenter
+                    text: page.progress.state === "waiting"
+                        ? page.waitText + "\nLoading the lobby uses up Riot's request limit, so this gives it time to reset."
+                        : page.progress.message || ""
                     color: Theme.textDim
                     font.pixelSize: Theme.fontBody
                 }
@@ -441,62 +511,167 @@ Item {
                     TeamList { visible: players.length > 0; title: backend.enemyTitle; players: backend.enemyPlayers }
                 }
 
-                // How to play them. The dashboard shows the top four.
-                Rectangle {
-                    visible: page.ready && page.puuid !== "" && (page.section === "" || page.section === "insights")
+                // Tips, and whether it's really them.
+                GridLayout {
+                    visible: page.ready && page.puuid !== "" && (page.section === "" || page.section === "tips")
                     Layout.fillWidth: true
-                    implicitHeight: insightColumn.implicitHeight + 36
-                    radius: Theme.radiusLarge
-                    color: Theme.panel
-                    border.width: 1
-                    border.color: Theme.border
-                    ColumnLayout {
-                        id: insightColumn
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 18
-                        spacing: 16
-                        readonly property var all: page.ready ? page.report.insights : []
-                        readonly property bool shortened: page.section === "" && all.length > 4
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Text { Layout.fillWidth: true; text: "How to play them"; color: Theme.accent; font.pixelSize: Theme.fontBody + 1; font.weight: Font.Bold }
-                            AppButton {
-                                visible: insightColumn.shortened
-                                compact: true
-                                kind: "ghost"
-                                text: "Show all " + insightColumn.all.length
-                                onClicked: page.section = "insights"
+                    Layout.fillHeight: false
+                    columns: page.narrow || page.section === "tips" ? 1 : 2
+                    columnSpacing: 14
+                    rowSpacing: 14
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        implicitHeight: tipColumn.implicitHeight + 36
+                        radius: Theme.radiusLarge
+                        color: Theme.panel
+                        border.width: 1
+                        border.color: Theme.border
+                        ColumnLayout {
+                            id: tipColumn
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 18
+                            spacing: 16
+                            readonly property var tips: page.ready ? page.report.tips : []
+                            readonly property var more: page.ready ? page.report.moreTips : []
+                            readonly property var habits: page.ready ? page.report.habits : []
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text { Layout.fillWidth: true; text: "How to beat them"; color: Theme.accent; font.pixelSize: Theme.fontBody + 1; font.weight: Font.Bold }
+                                AppButton {
+                                    visible: page.section === "" && tipColumn.more.length + tipColumn.habits.length > 0
+                                    compact: true
+                                    kind: "ghost"
+                                    text: "More"
+                                    onClicked: page.section = "tips"
+                                }
+                            }
+                            Repeater { model: tipColumn.tips; delegate: TipRow {} }
+                            Text {
+                                visible: tipColumn.tips.length === 0
+                                Layout.fillWidth: true
+                                text: page.ready ? page.report.tipNote : ""
+                                color: Theme.textDim
+                                font.pixelSize: Theme.fontBody
+                                wrapMode: Text.WordWrap
+                            }
+                            Text {
+                                visible: page.section === "tips"
+                                Layout.fillWidth: true
+                                text: "\"Normal\" is the other nine players in the same games, so it's always people around their rank."
+                                color: Theme.textMuted
+                                font.pixelSize: Theme.fontSmall + 1
+                                wrapMode: Text.WordWrap
                             }
                         }
-                        GridLayout {
-                            visible: insightColumn.all.length > 0
-                            Layout.fillWidth: true
-                            columns: page.narrow ? 1 : 2
-                            columnSpacing: 32
-                            rowSpacing: 18
+                    }
+                    AccountCard {
+                        visible: page.section === ""
+                        Layout.fillWidth: page.narrow
+                        Layout.preferredWidth: 380
+                        Layout.fillHeight: true
+                    }
+                    Rectangle {
+                        visible: page.section === "tips" && tipColumn.more.length > 0
+                        Layout.fillWidth: true
+                        implicitHeight: moreColumn.implicitHeight + 36
+                        radius: Theme.radiusLarge
+                        color: Theme.panel
+                        border.width: 1
+                        border.color: Theme.border
+                        ColumnLayout {
+                            id: moreColumn
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 18
+                            spacing: 16
+                            Text { text: "Weaker tips"; color: Theme.text; font.pixelSize: Theme.fontBody + 1; font.weight: Font.Bold }
+                            Repeater { model: tipColumn.more; delegate: TipRow {} }
+                        }
+                    }
+                    Rectangle {
+                        visible: page.section === "tips" && tipColumn.habits.length > 0
+                        Layout.fillWidth: true
+                        implicitHeight: habitColumn.implicitHeight + 36
+                        radius: Theme.radiusLarge
+                        color: Theme.panel
+                        border.width: 1
+                        border.color: Theme.border
+                        ColumnLayout {
+                            id: habitColumn
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 18
+                            spacing: 10
+                            Text { text: "Also unusual"; color: Theme.text; font.pixelSize: Theme.fontBody + 1; font.weight: Font.Bold }
                             Repeater {
-                                model: insightColumn.shortened ? insightColumn.all.slice(0, 4) : insightColumn.all
-                                delegate: InsightRow {}
+                                model: tipColumn.habits
+                                delegate: RowLayout {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    spacing: 12
+                                    Text { Layout.preferredWidth: 110; text: parent.modelData.title; color: Theme.textDim; font.pixelSize: Theme.fontBody; font.weight: Font.DemiBold }
+                                    Text { Layout.fillWidth: true; text: parent.modelData.text; color: Theme.textDim; font.pixelSize: Theme.fontBody; wrapMode: Text.WordWrap }
+                                }
                             }
                         }
-                        Text {
-                            visible: insightColumn.all.length === 0
+                    }
+                }
+
+                // The account check in full.
+                GridLayout {
+                    visible: page.ready && page.section === "account"
+                    Layout.fillWidth: true
+                    columns: page.narrow ? 1 : 2
+                    columnSpacing: 14
+                    rowSpacing: 14
+                    Repeater {
+                        model: page.ready ? page.report.account : []
+                        delegate: Rectangle {
+                            id: check
+                            required property var modelData
                             Layout.fillWidth: true
-                            text: page.ready ? page.report.insightNote : ""
-                            color: Theme.textDim
-                            font.pixelSize: Theme.fontBody
-                            wrapMode: Text.WordWrap
+                            Layout.preferredWidth: 1
+                            Layout.fillHeight: true
+                            implicitHeight: checkColumn.implicitHeight + 36
+                            radius: Theme.radiusLarge
+                            color: Theme.panel
+                            border.width: 1
+                            border.color: Theme.border
+                            ColumnLayout {
+                                id: checkColumn
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 18
+                                spacing: 10
+                                Text { text: check.modelData.title; color: Theme.textDim; font.pixelSize: Theme.fontBody + 1; font.weight: Font.Bold }
+                                Text { text: check.modelData.value; color: check.modelData.band ? Theme.band(check.modelData.band) : Theme.text; font.pixelSize: 40; font.weight: Font.Bold }
+                                Text { Layout.fillWidth: true; Layout.bottomMargin: 6; text: check.modelData.note; color: Theme.textMuted; font.pixelSize: Theme.fontBody; wrapMode: Text.WordWrap }
+                                Repeater {
+                                    model: check.modelData.signals
+                                    delegate: RowLayout {
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        spacing: 10
+                                        Icon { name: parent.modelData.up ? "plus" : "minus"; color: parent.modelData.up ? Theme.warning : Theme.success; size: 14 }
+                                        Text { Layout.fillWidth: true; text: parent.modelData.text; color: Theme.text; font.pixelSize: Theme.fontBody; wrapMode: Text.WordWrap }
+                                    }
+                                }
+                            }
                         }
-                        Text {
-                            visible: insightColumn.all.length > 0 && page.section === "insights"
-                            Layout.fillWidth: true
-                            text: "\"Normal\" is the other nine players in the same games, so it's always people of their rank."
-                            color: Theme.textMuted
-                            font.pixelSize: Theme.fontSmall + 1
-                            wrapMode: Text.WordWrap
-                        }
+                    }
+                    Text {
+                        Layout.columnSpan: page.narrow ? 1 : 2
+                        Layout.fillWidth: true
+                        text: "These are estimates, not proof. A plus makes it more likely and a minus makes it less likely. Learning a new role or moving to a new PC can look like someone else playing."
+                        color: Theme.textMuted
+                        font.pixelSize: Theme.fontSmall + 1
+                        wrapMode: Text.WordWrap
                     }
                 }
 

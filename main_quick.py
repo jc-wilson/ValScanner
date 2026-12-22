@@ -156,7 +156,7 @@ async def take_screenshots(root, controller, directory):
         while controller.deepStatus(players[1]["puuid"])["state"] == "loading":
             await asyncio.sleep(0.1)
         await shot("12_deep_dashboard", wait=1.5)
-        for card in ["insights"] + [c["key"] for c in controller.deepReport(players[1]["puuid"])["cards"]]:
+        for card in ["tips", "account"] + [c["key"] for c in controller.deepReport(players[1]["puuid"])["cards"]]:
             root.setProperty("deepSection", card)
             await shot(f"13_deep_{card}", wait=1.5)
         root.setProperty("deepSection", "")
@@ -166,6 +166,16 @@ async def take_screenshots(root, controller, directory):
         root.resize(1024, 640)
         await shot("12c_small_deep_dashboard", wait=1.5)
         root.resize(1600, 960)
+        for number, player in enumerate(players[2:6]):      # different habits and account checks
+            QMetaObject.invokeMethod(root, "openDeep", Q_ARG("QVariant", player["puuid"]))
+            while controller.deepStatus(player["puuid"])["state"] == "loading":
+                await asyncio.sleep(0.1)
+            await shot(f"14_deep_player_{number}", wait=1)
+            root.setProperty("deepSection", "account")
+            await shot(f"14_deep_player_{number}_account", wait=0.8)
+        controller._count_down_deep("demo")     # the wait after loading into a game
+        QMetaObject.invokeMethod(root, "openDeep", Q_ARG("QVariant", players[7]["puuid"]))
+        await shot("15_deep_waiting")
     root.setProperty("currentPage", 0)
     for dialog in ("restart", "flag", "menu"):
         QMetaObject.invokeMethod(root, "openDialog", Q_ARG("QVariant", dialog))

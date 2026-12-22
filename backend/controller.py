@@ -7,6 +7,7 @@ listens to the signals; it never talks to Riot or the disk directly.
 import asyncio
 import base64
 import json
+import math
 import os
 import random
 import ssl
@@ -56,6 +57,7 @@ from core.weapons import WEAPON_IDS
 APP_VERSION = "2.0"        # keep the same as CURRENT_VERSION in frontend/QApplication.py, which names the exe's version
 UPDATE_CHECK_URL = "https://ValScanner.com/version.json"
 WEBSITE_URL = "https://ValScanner.com/"
+DEEP_WAIT_SECONDS = 65     # loading the lobby uses most of the requests Riot allows; they are back by then
 
 ROLE_TOKENS = ["Duelist", "Initiator", "Controller", "Sentinel"]
 
@@ -131,6 +133,7 @@ class AppController(QObject):
     lobbyLoaded = Signal()                     # a new lobby is on screen: play the scan once
     rankHistoryLoaded = Signal(str)            # puuid
     deepChanged = Signal(str)                  # puuid: Deep Insight started, moved on or finished
+    deepWaitChanged = Signal()
     matchInfoChanged = Signal()
     busyChanged = Signal()
     agentStateChanged = Signal()
@@ -165,6 +168,9 @@ class AppController(QObject):
         self.uuid_handler.season_uuid_function()
         self._history_loading = set()
         self._deep = {}                     # puuid -> Deep Insight progress and match summaries
+        self._deep_wait = 0                 # seconds until Deep Insight opens. -1: not until a game starts
+        self._deep_match_id = None          # the game that count belongs to
+        self._deep_wait_task = None
         self.owned_agent_handler = OwnedAgents()
 
         self.map_asset_uuids = discover_map_asset_uuids()
@@ -309,6 +315,7 @@ class AppController(QObject):
     server = _prop(str, "_server", matchInfoChanged)
     mapName = _prop(str, "_map_name", matchInfoChanged)
     mapImage = _prop(str, "_map_image", matchInfoChanged)
+    deepWait = _prop(int, "_deep_wait", deepWaitChanged)
 
     refreshing = _prop(bool, "_refreshing", busyChanged)
     loadingMore = _prop(bool, "_loading_more", busyChanged)
@@ -510,6 +517,7 @@ class AppController(QObject):
                             if prematch_id in self.seen_prematch_ids:
                                 continue
                             self.seen_prematch_ids.add(prematch_id)
+                            self._close_deep(prematch_id)
                             if self._auto_lock and self._map_specific:
                                 self._spawn(self._refresh(prematch_id=prematch_id, map_instalock=True))
                             elif self._auto_lock:
@@ -523,6 +531,7 @@ class AppController(QObject):
                             if match_id != prematch_id or match_id in self.seen_match_ids:
                                 continue
                             self.seen_match_ids.add(match_id)
+                            self._count_down_deep(match_id)
                             self._spawn(self._refresh(match_id=match_id))
 
             except asyncio.CancelledError:
@@ -568,6 +577,7 @@ class AppController(QObject):
             if self._capture and len(self.valo_rank.frontend_data or {}) >= 2:
                 path = save_demo_snapshot(self.valo_rank.frontend_data, self.valo_rank.gs, self.puuid)
                 print(f"Saved demo snapshot to {path}")
+            self._check_deep_gate()
             await self._update_map_from_pregame()
             self._rebuild_players()
             self._announce_new_lobby()
@@ -678,6 +688,45 @@ class AppController(QObject):
             self.rankHistoryLoaded.emit(puuid)
 
     # --- Deep Insight ---------------------------------------------------------
+    def _check_deep_gate(self):
+        """For lobbies found by a refresh, such as when the app is opened in the middle of a game."""
+        handler = getattr(self.valo_rank, "handler", None)
+        match_id = getattr(handler, "in_match", None)
+        if match_id and getattr(handler, "player_info", None):
+            self._count_down_deep(match_id)
+        elif match_id and getattr(handler, "player_info_pre", None):
+            self._close_deep(match_id)
+
+    def _close_deep(self, match_id):
+        """Agent select: closed until the game itself starts."""
+        if match_id == self._deep_match_id:
+            return      # that game has already started
+        if self._active(self._deep_wait_task):
+            self._deep_wait_task.cancel()
+        self._set("_deep_wait", -1, self.deepWaitChanged)
+
+    def _count_down_deep(self, match_id):
+        if match_id == self._deep_match_id:
+            return
+        self._deep_match_id = match_id
+        if self._active(self._deep_wait_task):
+            self._deep_wait_task.cancel()
+        self._set("_deep_wait", DEEP_WAIT_SECONDS, self.deepWaitChanged)
+        self._deep_wait_task = self._spawn(self._open_deep(time.monotonic() + DEEP_WAIT_SECONDS))
+
+    async def _open_deep(self, opens_at):
+        while (left := opens_at - time.monotonic()) > 0:
+            self._set("_deep_wait", math.ceil(left), self.deepWaitChanged)
+            await asyncio.sleep(min(1, left))
+        self._set("_deep_wait", 0, self.deepWaitChanged)
+        # Start whoever was picked last while it was closed. One only, to stay under Riot's limit.
+        waiting = [puuid for puuid, entry in self._deep.items() if entry["state"] == "waiting"]
+        for puuid in waiting:
+            del self._deep[puuid]
+            self.deepChanged.emit(puuid)
+        if waiting:
+            self.startDeep(waiting[-1])
+
     @Slot(str)
     def startDeep(self, puuid):
         """Read a player's last 50 ranked matches. Does nothing while that is already happening."""
@@ -685,6 +734,11 @@ class AppController(QObject):
             return
         entry = self._deep.get(puuid)
         if entry and entry["state"] == "loading":
+            return
+        if self._deep_wait:     # closed: remember them, and start when it opens
+            self._deep.pop(puuid, None)
+            self._deep[puuid] = {"state": "waiting", "done": 0, "total": 0, "message": "", "matches": [], "task": None}
+            self.deepChanged.emit(puuid)
             return
         entry = {"state": "loading", "done": 0, "total": 0, "message": "Finding their ranked games...", "matches": [], "task": None}
         self._deep[puuid] = entry
@@ -707,6 +761,7 @@ class AppController(QObject):
                 matches, found = await self.valo_rank.deep_matches(puuid, lookups, on_progress=progress)
             entry["matches"] = matches
             if matches:
+                await self._deep_rank_history(puuid)
                 entry["state"] = "ready"
             elif found:
                 entry.update(state="error", message="None of their games could be downloaded. Try again in a minute.")
@@ -721,6 +776,17 @@ class AppController(QObject):
         finally:
             waiting.cancel()
             self.deepChanged.emit(puuid)
+
+    async def _deep_rank_history(self, puuid):
+        """Older RR changes, for the smurf check. The report still works without them."""
+        try:
+            if puuid not in self._history_loading and (self._demo or self.valo_rank.can_load_rank_history(puuid)):
+                history = (self.valo_rank.frontend_data.get(puuid) or {}).get("rank_history") or {}
+                if not self._demo or history.get("older"):
+                    self._history_loading.add(puuid)
+                    await self._load_rank_history(puuid)
+        except Exception as exc:
+            print(f"Rank history unavailable for {puuid}: {exc!r}")
 
     async def _watch_deep_limit(self, puuid, entry):
         """Say so while Riot is making us wait, instead of looking stuck."""
