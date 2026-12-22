@@ -109,7 +109,7 @@ class AccountStore:
         account = account_id(login)
         if account in self.accounts():
             _replace(self._saved(account), self._encrypt(login))
-        elif account or b"ssid" in login:
+        elif account or b"ssid" in login or len(login) > 1000:     # a big file is a login, even if we can't read whose
             raise SwitchError("Save the account you're on first, or you'd have to log in to it again.")
 
     def switch_to(self, account):

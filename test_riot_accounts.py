@@ -35,7 +35,7 @@ class AccountStoreTests(unittest.TestCase):
         self.assertEqual(self.file.read_bytes(), login("alt", "renewed"))
 
     def test_an_unsaved_or_unreadable_login_is_never_thrown_away(self):
-        for unsaved in (login("stranger"), b'- name: "ssid"\n  new_format: "x"\n'):
+        for unsaved in (login("stranger"), b'- name: "ssid"\n  new_format: "x"\n', b"unknown: " + b"x" * 2000):
             self.file.write_bytes(unsaved)
             for leave in (lambda: self.store.switch_to("main"), self.store.sign_in_new):
                 with self.assertRaises(SwitchError):
