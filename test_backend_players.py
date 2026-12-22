@@ -73,6 +73,25 @@ class SkinPictureTests(unittest.TestCase):
                 self.assertEqual(assets.skin_icon("v"), "file:///x.png")
 
 
+class RareBuddyTests(unittest.TestCase):
+    def buddies(self, **skins):
+        def buddy(uuid, name):
+            return {"uuid": uuid, "displayName": name, "displayIcon": uuid + ".png", "levels": [{"uuid": uuid + "-level"}]}
+        data = {"data": [buddy("riot", "Fist Bump Buddy"), buddy("rad", "V26A6: Radiant Buddy"), buddy("imm", "V26A6: Immortal Buddy")]}
+        assets.clear_caches()
+        with patch("backend.assets._load_json", return_value=data), patch("backend.assets._file_url", return_value=""):
+            row = build_row({"puuid": "x", "skins": {gun: ["skin", buddy_id] for gun, buddy_id in skins.items()}})
+        assets.clear_caches()
+        return [(buddy["name"], buddy["image"]) for buddy in row["rareBuddies"]]
+
+    def test_riot_and_radiant_buddies_show_once_with_riot_first(self):
+        self.assertEqual(self.buddies(Vandal="rad-level", Phantom="riot-level", Ghost="rad-level"),
+                         [("Riot gun buddy", "riot.png"), ("V26A6: Radiant Buddy", "rad.png")])
+
+    def test_other_buddies_and_none_show_nothing(self):
+        self.assertEqual(self.buddies(Vandal="imm-level", Phantom=None), [])
+
+
 class PlayerCardTests(unittest.TestCase):
     def test_banner_and_title(self):
         titles = {"data": [{"uuid": "T1", "titleText": "Foxy"}]}

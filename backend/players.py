@@ -7,7 +7,7 @@ from urllib.parse import quote
 from backend import assets
 from core.weapons import WEAPON_ORDER
 
-SPECIAL_BUDDY_UUID = "a57aa3d0-4ad0-b06a-6c54-338cb3ea6b41"
+RIOT_BUDDY = "Fist Bump Buddy"  # only given out by Riot staff
 PARTY_COLOURS = ["#f7a15d", "#5dc2ff", "#7de38d", "#d58bff", "#ffe06b"]
 _MISSING = ("", "N/A", "[]", "None")
 
@@ -99,12 +99,17 @@ def player_skins(player):
     return rows
 
 
-def _has_buddy(player, buddy_uuid):
-    target = str(buddy_uuid).strip().lower()
+def rare_buddies(player):
+    """The Riot and Radiant gun buddies a player has equipped, each shown once."""
+    found = {}
     for entry in (player.get("skins") or {}).values():
-        if str(_buddy_id(entry) or "").strip().lower() == target:
-            return True
-    return False
+        buddy_id = _buddy_id(entry)
+        name = assets.buddy_name(buddy_id)
+        if name == RIOT_BUDDY or name.endswith("Radiant Buddy"):
+            found.setdefault(name, {"name": "Riot gun buddy" if name == RIOT_BUDDY else name,
+                                    "image": assets.buddy_icon(buddy_id)})
+    # Riot first. Three at most, so the player's name keeps its space.
+    return [found[name] for name in sorted(found, key=lambda name: name != RIOT_BUDDY)][:3]
 
 
 def _rr_changes(values):
@@ -180,7 +185,7 @@ def build_row(player, self_puuid=None, flagged_players=None, player_icon_rules=N
         "flagged": bool(flag_reason),
         "flagReason": flag_reason,
         "coPlayCount": int(player.get("co_play_count") or 0),
-        "specialBuddy": _has_buddy(player, SPECIAL_BUDDY_UUID),
+        "rareBuddies": rare_buddies(player),
         "remoteIcon": str(icon_rule.get("icon") or ""),
         "remoteIconTooltip": str(icon_rule.get("tooltip") or ""),
         "vandalImage": assets.skin_icon(_first(skins.get("Vandal"))),

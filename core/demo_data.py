@@ -46,6 +46,12 @@ _DEFAULT_SKINS = {
     "Stinger": "471fc2a5-47a7-5b12-2895-0899117d2f57", "Ghost": "0a7e786c-444e-6a80-8bda-e2b714d68332",
     "Marshal": "f0389390-49eb-a43e-27fa-fc9f9f8aa9de", "Knife": "854938f3-4532-b300-d9a2-379d987d7469",
 }
+# Player number -> gun buddies to show off: Riot's, and two of the Radiant ones.
+_RARE_BUDDIES = {
+    1: ["a57aa3d0-4ad0-b06a-6c54-338cb3ea6b41"],
+    3: ["bbabcd6f-4baf-62d2-2bec-8a88a3857199"],
+    7: ["a57aa3d0-4ad0-b06a-6c54-338cb3ea6b41", "02e5e8dc-43d9-b9e2-42e3-cbba78b2f16b"],
+}
 _CARDS = [
     "30b64514-440d-1261-f863-6bbb180263f9", "cb8ccea5-4f40-625f-e237-d3b1415e99d7", "d3018fbe-45cd-786a-dd6c-bcaf429f7096",
     "a0ba816f-40d1-2108-b865-44b3b319a46c", "9fb348bc-41a0-91ad-8a3e-818035c4e561", "bb6ae873-43ec-efb4-3ea6-93ac00a82d4e",
@@ -195,6 +201,8 @@ def build_demo_match(seed=None):
             "puuid": puuid,
             "co_play_count": rng.choice([0, 0, 0, 2]),
         }
+        for weapon, buddy in zip(("Vandal", "Phantom"), _RARE_BUDDIES.get(index, [])):
+            player["skins"][weapon][1] = buddy
         if index in parties:
             group_index, label = parties[index]
             player.update({

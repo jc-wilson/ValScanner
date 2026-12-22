@@ -203,6 +203,10 @@ def clean_skin_name(raw_name):
     return name
 
 
+def buddy_name(asset_id):
+    return (_buddy_index().get(_norm(asset_id)) or ("", ""))[0]
+
+
 def buddy_icon(asset_id):
     asset_id = _norm(asset_id)
     if not asset_id:
