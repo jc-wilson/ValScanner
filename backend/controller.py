@@ -50,7 +50,7 @@ from core.queue_snipe import QueueSnipeService
 from core.startup_coordinator import AppStartupCoordinator
 from core.valorant_uuid import UUIDHandler
 
-APP_VERSION = "1.12.3"
+APP_VERSION = "2.0"        # keep the same as CURRENT_VERSION in frontend/QApplication.py, which names the exe's version
 UPDATE_CHECK_URL = "https://ValScanner.com/version.json"
 WEBSITE_URL = "https://ValScanner.com/"
 
@@ -104,6 +104,16 @@ def get_map_sections(map_uuids):
     if leftovers:
         sections.append(["Unassigned", leftovers])
     return sections
+
+
+def is_newer(latest, current):
+    """True when version ``latest`` is above ``current`` ("2.0" and "2.0.0" are the same)."""
+    def parts(version):
+        numbers = [int(part) for part in str(version).split(".")]
+        while numbers and numbers[-1] == 0:
+            numbers.pop()
+        return numbers
+    return parts(latest) > parts(current)
 
 
 def _prop(type_name, attr, signal):
@@ -403,7 +413,7 @@ class AppController(QObject):
             response = await asyncio.to_thread(requests.get, UPDATE_CHECK_URL, timeout=5)
             if response.status_code == 200:
                 latest = str(response.json().get("tag_name", APP_VERSION)).replace("v", "")
-                if latest != APP_VERSION:
+                if is_newer(latest, APP_VERSION):
                     self.updateAvailable.emit(latest)
         except Exception:
             pass

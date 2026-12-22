@@ -29,7 +29,7 @@ ApplicationWindow {
     function openDialog(name) {
         if (name === "restart") restartDialog.showFor("Riot Client, VALORANT")
         else if (name === "flag") flagDialog.showFor("demo", "Moss#0001")
-        else if (name === "update") updateDialog.showFor("1.13.0")
+        else if (name === "update") updateDialog.showFor("2.1")
     }
 
     function closeDialogs() {

@@ -78,7 +78,7 @@ from core.asset_loader import (
     load_buddy_pixmap,
 )
 
-CURRENT_VERSION = "1.12.3"
+CURRENT_VERSION = "2.0"
 # --demo: never touch Riot Client; fill the UI with mock match data.
 # --capture: during a real match, save the lobby to dev/demo_match.json for --demo.
 DEMO_MODE = "--demo" in sys.argv

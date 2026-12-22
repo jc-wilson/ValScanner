@@ -210,5 +210,21 @@ class QuickLifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.flow.hideWindowRequested.emit.assert_called_once()
 
 
+class VersionTests(unittest.TestCase):
+    def test_only_newer_versions_are_offered(self):
+        from backend.controller import is_newer
+        self.assertTrue(is_newer("2.0.1", "2.0"))
+        self.assertTrue(is_newer("2.10", "2.9"))
+        for older in ("1.12.3", "2.0", "2.0.0"):
+            self.assertFalse(is_newer(older, "2.0"))
+
+    def test_exe_and_app_versions_match(self):
+        import re
+        from pathlib import Path
+        from backend.controller import APP_VERSION
+        source = (Path(__file__).parent / "frontend" / "QApplication.py").read_text(encoding="utf-8-sig")
+        self.assertEqual(re.search(r'^CURRENT_VERSION = "([\d.]+)"', source, re.MULTILINE).group(1), APP_VERSION)
+
+
 if __name__ == "__main__":
     unittest.main()
