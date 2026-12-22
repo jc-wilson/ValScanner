@@ -138,9 +138,22 @@ Rectangle {
                     ToolTip.visible: coplayHover.hovered
                     ToolTip.text: "Played together " + row.p.coPlayCount + (row.p.coPlayCount === 1 ? " time" : " times")
                 }
-                Icon {
-                    visible: row.p.specialBuddy
-                    name: "star"; color: Theme.warning; size: 14
+                // Riot and Radiant gun buddies they have on.
+                Repeater {
+                    model: row.p.rareBuddies
+                    Image {
+                        required property var modelData
+                        source: modelData.image
+                        sourceSize: Qt.size(64, 64)
+                        fillMode: Image.PreserveAspectFit
+                        asynchronous: true
+                        mipmap: true
+                        Layout.preferredWidth: 22
+                        Layout.preferredHeight: 22
+                        HoverHandler { id: buddyHover }
+                        ToolTip.visible: buddyHover.hovered
+                        ToolTip.text: modelData.name
+                    }
                 }
                 Image {
                     visible: row.p.remoteIcon !== ""
