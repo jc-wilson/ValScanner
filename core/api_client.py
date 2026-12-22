@@ -589,6 +589,14 @@ class ValoRank:
                 self.mmr[puuid]["current_data"]["currenttierpatched"] = self.mmr[puuid]["current_data"][
                     "currenttierpatched"].replace("Unrated", "Unranked")
 
+                # Show the rank even if the games below can't be loaded.
+                self.frontend_data[puuid].update({
+                    "rank": self.mmr[puuid]["current_data"]["currenttierpatched"],
+                    "rr": self.mmr[puuid]["current_data"]["ranking_in_tier"],
+                    "peak_rank": self.mmr[puuid]["highest_rank"]["patched_tier"],
+                    "peak_act": self.mmr[puuid]["highest_rank"]["season"].upper(),
+                })
+
                 riot_matches = await self.request_json(
                     session,
                     "GET",
@@ -687,9 +695,12 @@ class ValoRank:
 
                 async def gather_matches():
                     tasks = [self._match_details(session, match_id) for match_id in riot_match_ids]
-                    self.match_stats[puuid] = await asyncio.gather(*tasks)
+                    # A match that failed to download is None. Use the ones that worked.
+                    self.match_stats[puuid] = [match for match in await asyncio.gather(*tasks) if match]
 
                 await gather_matches()
+                if not self.match_stats[puuid]:
+                    raise RuntimeError("none of their recent matches could be downloaded")
                 await self.calc_stats(puuid, session)
                 self.used_puuids.append(puuid)
 
@@ -924,13 +935,15 @@ class ValoRank:
                     f"Load more match history request for {puuid}",
                     headers=self.modified_header,
                 )
-            except RuntimeError as exc:
+            except (RuntimeError, aiohttp.ClientError, asyncio.TimeoutError) as exc:
                 print(exc)
                 continue
 
             riot_match_ids_new = [match["MatchID"] for match in self.riot_matches_new["History"]]
             tasks = [self._match_details(session, match_id) for match_id in riot_match_ids_new]
-            new_matches = await asyncio.gather(*tasks)
+            new_matches = [match for match in await asyncio.gather(*tasks) if match]
+            if not new_matches:
+                continue
 
             self.match_stats[puuid].extend(new_matches)
 
@@ -997,6 +1010,6 @@ class ValoRank:
                 headers=headers,
                 retries=retries,
             )
-        except RuntimeError as exc:
+        except (RuntimeError, aiohttp.ClientError, asyncio.TimeoutError) as exc:
             print(exc)
             return None
