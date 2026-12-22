@@ -144,6 +144,16 @@ class AppStartupCoordinator:
         self.set_status("Waiting for Riot Client and Valorant...")
         return True
 
+    async def reopen_riot_client(self):
+        """Open Riot Client after close_riot_client, with party detection if it was on."""
+        if not self.party_detection_forced_disabled and await self._start_party_detection():
+            self.party_detection_enabled = True
+            self.restart_required = False
+            self.running_processes = []
+            return await self.ensure_riot_started()
+        await self.mitm_service.start_riot_without_proxy()
+        return True
+
     async def disable_party_detection(self):
         return await self.disable_party_detection_for_session()
 

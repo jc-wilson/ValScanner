@@ -10,6 +10,8 @@ from pathlib import Path
 import re
 import uuid
 
+from core.paths import local_name
+
 LOGIN_FILE = Path(os.environ.get("LOCALAPPDATA") or "") / "Riot Games" / "Riot Client" / "Data" / "RiotGamesPrivateSettings.yaml"
 
 
@@ -140,3 +142,9 @@ class AccountStore:
     def forget(self, account):
         self._saved(account).unlink(missing_ok=True)
         _replace(self._list, json.dumps({k: v for k, v in self.accounts().items() if k != account}, indent=2).encode())
+
+
+def accounts_folder():
+    """Always outside the project folder, so a saved login can never be uploaded with the code."""
+    local = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
+    return os.path.join(local, local_name(), "accounts")

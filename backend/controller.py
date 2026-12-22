@@ -47,6 +47,7 @@ from core.player_icons import PLAYER_ICON_TIMEOUT_SECONDS, PLAYER_ICONS_URL, nor
 from core.player_loadout import PlayerLoadout
 from core.presence_mode import PRESENCE_MODE_OFFLINE, PRESENCE_MODE_ONLINE, normalize_presence_mode
 from core.queue_snipe import QueueSnipeService
+from core.riot_accounts import AccountStore, SwitchError, accounts_folder
 from core.startup_coordinator import AppStartupCoordinator
 from core.valorant_uuid import UUIDHandler
 
@@ -135,6 +136,7 @@ class AppController(QObject):
     friendsChanged = Signal()
     loadoutChanged = Signal()
     showLoadoutsChanged = Signal()
+    accountsChanged = Signal()
     connectionChanged = Signal()
 
     # --- events for QML ------------------------------------------------------
@@ -176,6 +178,11 @@ class AppController(QObject):
         self.valo_rank.instalock_delay_seconds = self._lock_delay
         self._map_agent_selection = dict(state.get("map_agent_selection", {}))
         self._show_loadouts = bool(state.get("show_loadouts", False))
+        self._account_switcher = bool(state.get("account_switcher", False))
+        self._account_store = AccountStore(accounts_folder())
+        self._accounts = []
+        self._account_state = "none"        # none | unsaved | saved: the account signed in to Riot now
+        self._switching_account = False
         self._flagged_players = dict(state.get("flagged_players", {}))
         self._co_play_history = dict(state.get("co_play_history", {"by_user": {}}))
         self._queue_friend = QueueSnipeService.normalize_friend(state.get("queue_snipe_selected_friend"))
@@ -226,6 +233,7 @@ class AppController(QObject):
         self.seen_prematch_ids, self.seen_match_ids = set(), set()
         self._restart_answer = None
         self._start_task = None
+        self._assets_task = None
         self._lock_task = None
         self._close_task = None
         self._background_helper_task = None
@@ -272,6 +280,7 @@ class AppController(QObject):
             "instalock_delay_seconds": self._lock_delay,
             "map_lock_enabled": self._map_specific,
             "show_loadouts": self._show_loadouts,
+            "account_switcher": self._account_switcher,
             "queue_snipe_enabled": self._queue_snipe and self._queue_friend is not None,
             "queue_snipe_selected_friend": dict(self._queue_friend) if self._queue_friend else None,
             "flagged_players": {str(k): dict(v) if isinstance(v, dict) else v for k, v in self._flagged_players.items()},
@@ -338,6 +347,11 @@ class AppController(QObject):
     friendsLoading = _prop(bool, "_friends_loading", friendsChanged)
     riotConnected = _prop(bool, "_riot_connected", connectionChanged)
 
+    accountSwitcher = _prop(bool, "_account_switcher", accountsChanged)
+    accounts = _prop("QVariantList", "_accounts", accountsChanged)
+    accountState = _prop(str, "_account_state", accountsChanged)
+    switchingAccount = _prop(bool, "_switching_account", accountsChanged)
+
     showLoadouts = _prop(bool, "_show_loadouts", showLoadoutsChanged)
     loadoutTiles = _prop("QVariantList", "_loadout_tiles", loadoutChanged)
     presets = _prop("QVariantList", "_presets", loadoutChanged)
@@ -363,7 +377,7 @@ class AppController(QObject):
 
         # Same order as the old UI: get Riot Client going first, images meanwhile.
         self._spawn(self._check_for_updates())
-        self._spawn(self._load_assets())
+        self._assets_task = self._spawn(self._load_assets())
         await self.startup_coordinator.ensure_riot_with_mitm()
         started = await self.startup_coordinator.initialize()
         if not started and self.startup_coordinator.restart_required:
@@ -535,7 +549,7 @@ class AppController(QObject):
         self._spawn(self._refresh())
 
     async def _refresh(self, prematch_id=None, match_id=None, party_id=None, map_instalock=None):
-        if self._refreshing:
+        if self._refreshing or self._switching_account:      # a refresh would reopen Riot mid-switch
             return
         if self._demo:
             self._load_demo_match()
@@ -1104,6 +1118,148 @@ class AppController(QObject):
             self.notice.emit("Couldn't apply loadout", str(exc))
 
     # ======================================================================
+    # Riot accounts
+    # ======================================================================
+    @Slot(bool)
+    def setAccountSwitcher(self, enabled):
+        """Show or hide the account list in the sidebar."""
+        self._set("_account_switcher", bool(enabled), self.accountsChanged)
+        self._persist()
+        self.refreshAccounts()
+
+    @Slot()
+    def refreshAccounts(self):
+        """Look at who is signed in. Nothing is read while the switcher is off."""
+        if not self._account_switcher or self._switching_account:
+            return
+        if self._demo:
+            if not self._accounts:
+                self._accounts = [{"id": "main", "name": "Main", "current": True}, {"id": "alt", "name": "Alt", "current": False}]
+                self._account_state = "saved"
+                self.accountsChanged.emit()
+            return
+        try:
+            saved, current = self._account_store.accounts(), self._account_store.current()
+        except (SwitchError, OSError) as exc:
+            print(f"Accounts unavailable: {exc}")
+            return
+        accounts = [{"id": key, "name": name, "current": key == current} for key, name in saved.items()]
+        state = "saved" if current in saved else "unsaved" if current else "none"
+        if (accounts, state) != (self._accounts, self._account_state):
+            self._accounts, self._account_state = accounts, state
+            self.accountsChanged.emit()
+
+    @Slot(str)
+    def saveAccount(self, name):
+        name = str(name).strip()[:24]
+        if not name or self._demo:
+            return
+        try:
+            self._account_store.save_current(name)
+        except (SwitchError, OSError) as exc:
+            self.notice.emit("Couldn't save this account", str(exc))
+        self.refreshAccounts()
+
+    @Slot(str)
+    def forgetAccount(self, account):
+        if self._demo:
+            return
+        try:
+            self._account_store.forget(account)
+        except (SwitchError, OSError) as exc:
+            self.notice.emit("Couldn't remove that account", str(exc))
+        self.refreshAccounts()
+
+    @Slot(str)
+    def switchAccount(self, account):
+        name = next((entry["name"] for entry in self._accounts if entry["id"] == account), "")
+        if self._demo:
+            self._accounts = [{**entry, "current": entry["id"] == account} for entry in self._accounts]
+            self.accountsChanged.emit()
+            self._set_status(f"Demo mode: would switch to {name}.")
+            return
+        self._spawn(self._change_account(lambda: self._account_store.switch_to(account), f"Switching to {name}..."))
+
+    @Slot()
+    def addAccount(self):
+        if self._demo:
+            self._set_status("Demo mode: would open Riot's login screen.")
+            return
+        self._spawn(self._change_account(self._account_store.sign_in_new, "Opening Riot's login screen..."))
+
+    async def _change_account(self, change, message):
+        """Close Riot, swap the login, open Riot again and start fresh as the new account."""
+        if self._switching_account or self._active(self._close_task) or self._active(self._background_helper_task):
+            return
+        self.refreshAccounts()
+        if self._account_state == "unsaved":
+            self.notice.emit("Save this account first", "Otherwise you'd have to log in to it again to come back.")
+            return
+        self._set("_switching_account", True, self.accountsChanged)
+        closed = False
+        try:
+            running = await self.startup_coordinator.refresh_running_processes()
+            if any(name.upper().startswith("VALORANT") for name in running):
+                self.notice.emit("Close Valorant first", "Switching restarts Riot Client, so Valorant has to be closed.")
+                return
+            if self._restart_answer is not None or not self.startup_coordinator.mitm_service.riot_client_path.exists():
+                self.notice.emit("Couldn't switch account", "Riot Client isn't ready yet. Try again in a moment.")
+                return
+            self._set_status(message)
+            fresh = ValoRank()              # may download, so before anything is closed
+            closed = True
+            await self._stop_account_work()
+            if not await self.startup_coordinator.mitm_service.close_riot_client():
+                raise SwitchError("Riot Client didn't close. Close it yourself, then try again.")
+            await asyncio.to_thread(change)
+        except Exception as exc:
+            self.notice.emit("Couldn't switch account", str(exc) or "Something took too long. Try again.")
+        finally:
+            if closed:
+                try:
+                    self._forget_account_data(fresh)
+                    await self.startup_coordinator.reopen_riot_client()
+                except Exception as exc:
+                    print("Couldn't start fresh:", "".join(traceback.format_exception(exc)))
+            self._set("_switching_account", False, self.accountsChanged)
+            self.refreshAccounts()
+        if closed:
+            self._start_task = self._spawn(self._connect())
+
+    async def _stop_account_work(self):
+        """Stop everything still loading for the old account. Pictures can carry on."""
+        keep = (asyncio.current_task(), self._assets_task)
+        stopping = [task for task in self._tasks if task not in keep]
+        for task in stopping:
+            task.cancel()
+        await asyncio.wait_for(asyncio.gather(*stopping, return_exceptions=True), 10)
+        self.ws_task = None
+
+    def _forget_account_data(self, fresh):
+        LockfileHandler().reset_state()
+        self.puuid = None
+        self.valo_rank = fresh
+        self.valo_rank.instalock_delay_seconds = self._lock_delay
+        self.owned_agent_handler = OwnedAgents()
+        self.party_tracker.clear_people()
+        self.queue_snipe_service.shutdown()
+        self.queue_snipe_service._local_party_cache = {}
+        self.queue_snipe_service.set_local_self_puuid("")
+        self._queue_snipe = False
+        self._friends = []
+        self.seen_prematch_ids, self.seen_match_ids = set(), set()
+        self._history_loading = set()
+        self._loadout_skins, self._loadout_buddies, self._owned_items = {}, {}, None
+        self._base_skins, self._loadout_tiles, self._loadout_dirty = {}, [], False
+        self._loadout_state, self._loadout_message = "idle", ""
+        self._map_name = self._map_image = ""
+        self._set("_riot_connected", False, self.connectionChanged)
+        self._rebuild_players()
+        self._rebuild_roster()
+        for signal in (self.friendsChanged, self.socialChanged, self.loadoutChanged):
+            signal.emit()
+
+    # ======================================================================
     # Closing
     # ======================================================================
     @staticmethod
@@ -1116,6 +1272,9 @@ class AppController(QObject):
             return
         if self._active(self._background_helper_task):
             self.hideWindowRequested.emit()
+            return
+        if self._switching_account:
+            self._set_status("Switching account. Close again in a few seconds.")
             return
         self._close_task = self._spawn(self._request_close())
 

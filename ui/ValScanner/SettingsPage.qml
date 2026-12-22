@@ -98,6 +98,11 @@ Item {
                     Toggle { checked: backend.showLoadouts; onToggled: backend.setShowLoadouts(checked) }
                 }
                 PlainRow {
+                    title: "Account switcher"
+                    description: "Swap between your own Riot accounts from the bottom of the sidebar. Logins stay on this PC, locked to your Windows user. Your passwords are never seen or saved."
+                    Toggle { checked: backend.accountSwitcher; onToggled: backend.setAccountSwitcher(checked) }
+                }
+                PlainRow {
                     title: "Theme"
                     description: "Dark"
                     Row {

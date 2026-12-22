@@ -74,10 +74,8 @@ async def is_riot_or_valorant_running() -> bool:
 async def start_riot_client(riot_client_path=str, mitm_host=str, http_port=int, wait=False):
     """Starts riot client on the given `host` and `http_port`."""
 
-    command = (
-        f'"{riot_client_path}" --client-config-url="http://{mitm_host}:{http_port}" '
-        f'--launch-product=valorant --launch-patchline=live'
-    )
+    proxy = f'--client-config-url="http://{mitm_host}:{http_port}" ' if http_port else ""
+    command = f'"{riot_client_path}" {proxy}--launch-product=valorant --launch-patchline=live'
     process = await asyncio.create_subprocess_shell(command)
     print("Riot Client started!")
     if wait:
@@ -191,6 +189,27 @@ class RiotMitmService:
         self._owns_running_session = True
         self._background_hold = False
         return True
+
+    async def close_riot_client(self, attempts=20):
+        """Close Riot Client and wait until it has let go of its files. False when it won't close."""
+        await self.kill_game_processes()
+        window = await asyncio.create_subprocess_shell(
+            'taskkill /F /IM "Riot Client.exe"', stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        await window.communicate()
+        self._owns_running_session = False
+        self._background_hold = False
+        if self.xmpp_mitm is not None:
+            self.xmpp_mitm._last_presence_stanza = ""
+        for _ in range(attempts):
+            if not await get_running_game_processes():
+                await asyncio.sleep(1)
+                return True
+            await asyncio.sleep(0.5)
+        return False
+
+    async def start_riot_without_proxy(self):
+        if not await is_riot_client_running():
+            await start_riot_client(str(self.riot_client_path), None, None)
 
     async def kill_game_processes(self):
         killed = []

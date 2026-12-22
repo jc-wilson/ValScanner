@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from backend.controller import AppController
+from core.riot_accounts import SwitchError
 from core.startup_coordinator import AppStartupCoordinator
 
 
@@ -16,7 +17,11 @@ class Flow:
         self._tasks = set()
         self._start_task = self._lock_task = self._close_task = None
         self._background_helper_task = self._restart_answer = self.ws_task = None
-        self._final_shutdown_started = False
+        self._final_shutdown_started = self._switching_account = False
+        self._assets_task = None
+        self._account_state = "saved"
+        self._account_store = MagicMock()
+        self.accountsChanged = self.refreshAccounts = self._forget_account_data = MagicMock()
         self._queue_friend = self._queue_presence_callback = None
         self._status = ""
         self.on_final_shutdown = MagicMock()
@@ -37,6 +42,9 @@ class Flow:
     def _set_status(self, message):
         self._status = message
 
+    def _set(self, attr, value, signal):
+        setattr(self, attr, value)
+
     def _set_party_detection(self, enabled):
         self.detection = enabled
 
@@ -46,7 +54,8 @@ class Flow:
 
 for name in ("_spawn", "start", "_start", "_connect", "_ask_restart", "answerRestartPrompt",
              "_start_websocket_listener", "_active", "requestClose", "_request_close",
-             "_wait_for_background_shutdown", "quit_from_background", "restore_from_activation", "_finalize_shutdown"):
+             "_wait_for_background_shutdown", "quit_from_background", "restore_from_activation", "_finalize_shutdown",
+             "_change_account", "_stop_account_work"):
     setattr(Flow, name, AppController.__dict__[name])
 
 
@@ -80,6 +89,7 @@ class QuickLifecycleTests(unittest.IsolatedAsyncioTestCase):
             ("core.mitm.start_riot_client", launch),
             ("backend.controller.SharedSession.close", AsyncMock()),
             ("backend.controller.os._exit", self.exit),
+            ("backend.controller.ValoRank", MagicMock()),
         ):
             patcher = patch(target, new)
             patcher.start()
@@ -211,6 +221,63 @@ class QuickLifecycleTests(unittest.IsolatedAsyncioTestCase):
 
 
 class VersionTests(unittest.TestCase):
+    async def switched(self, change):
+        with patch("core.mitm.asyncio.sleep", AsyncMock()), patch("core.mitm.asyncio.create_subprocess_shell", AsyncMock()), \
+                patch("core.mitm.get_running_game_processes", AsyncMock(side_effect=lambda: list(self.running))):
+            await self.flow._change_account(change, "Switching")
+
+    async def test_switching_swaps_the_login_while_riot_is_closed_then_reconnects(self):
+        await self.started()
+        self.running[:] = ["RiotClientServices.exe"]
+        old_listener, seen = self.flow.ws_task, []
+        await self.switched(lambda: seen.append((list(self.running), self.flow.ws_task)))
+        self.assertEqual(seen, [([], None)])        # nothing left that could reopen Riot
+        self.assertTrue(old_listener.cancelled())
+        self.assertEqual(self.launches, 2)
+        self.flow._forget_account_data.assert_called()
+        await until(lambda: self.flow._start_task.done())
+        self.assertIsNotNone(self.flow.ws_task)
+        self.assertTrue(self.flow.detection)
+        self.assertFalse(self.flow._switching_account)
+
+    async def test_switching_never_closes_an_open_game_or_loses_an_unsaved_login(self):
+        await self.started()                        # leaves VALORANT.exe running
+        change = MagicMock()
+        await self.switched(change)
+        self.running[:] = ["RiotClientServices.exe"]
+        self.flow._account_state = "unsaved"
+        await self.switched(change)
+        change.assert_not_called()
+        self.service.kill_game_processes.assert_not_awaited()
+        self.assertEqual(self.flow.notice.emit.call_count, 2)
+        self.assertFalse(self.flow.ws_task.done())
+
+    async def test_a_failed_switch_reopens_riot_and_says_why(self):
+        await self.started()
+        self.running[:] = ["RiotClientServices.exe"]
+        await self.switched(MagicMock(side_effect=SwitchError("damaged")))
+        self.flow.notice.emit.assert_called_once_with("Couldn't switch account", "damaged")
+        self.assertEqual(self.launches, 2)
+
+    async def test_nothing_is_closed_when_the_app_cannot_start_fresh(self):
+        await self.started()
+        self.running[:] = ["RiotClientServices.exe"]
+        with patch("backend.controller.ValoRank", side_effect=OSError("offline")):
+            await self.switched(MagicMock())
+        self.service.kill_game_processes.assert_not_awaited()
+        self.assertFalse(self.flow._switching_account)
+        self.assertFalse(self.flow.ws_task.done())
+
+    async def test_switching_with_party_detection_off_opens_riot_normally(self):
+        await self.started()
+        self.running[:] = ["RiotClientServices.exe"]
+        await self.flow.startup_coordinator.disable_party_detection()
+        with patch("core.mitm.start_riot_client", AsyncMock()) as launch:
+            await self.switched(MagicMock())
+        self.assertEqual(launch.await_args.args[1:], (None, None))
+        await until(lambda: self.flow._start_task.done())
+        self.assertFalse(self.flow.detection)
+
     def test_only_newer_versions_are_offered(self):
         from backend.controller import is_newer
         self.assertTrue(is_newer("2.0.1", "2.0"))

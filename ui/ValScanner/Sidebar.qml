@@ -95,6 +95,8 @@ Rectangle {
 
         Item { Layout.fillHeight: true }
 
+        AccountSwitcher { visible: backend.accountSwitcher; Layout.fillWidth: true }
+
         // Connection + status at the bottom.
         Item {
             Layout.fillWidth: true

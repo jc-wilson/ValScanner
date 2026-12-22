@@ -181,6 +181,11 @@ class PartyTracker:
     def clear_socket(self, socket_id: int):
         self._socket_buffers.pop(socket_id, None)
 
+    def clear_people(self):
+        """Forget every friend and presence. They belong to the account that was signed in."""
+        for known in (self._party_by_riot_id, self._presence_by_riot_id, self._presence_by_puuid, self._known_friends_by_puuid):
+            known.clear()
+
     def clear_party_metadata(self, frontend_data) -> bool:
         if not frontend_data:
             return False
