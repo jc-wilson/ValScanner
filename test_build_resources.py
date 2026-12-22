@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 import build
+from core.paths import local_name
 
 
 ROOT = Path(__file__).resolve().parent
@@ -26,7 +27,7 @@ def check_ui(stage, phase):
     ui.application_icon()
     installed = stage / 'installed'
     installed.mkdir(exist_ok=True)
-    data = stage / 'local' / 'ValScanner'
+    data = stage / 'local' / local_name()
     extraction = stage / f'extracted-{phase}'
     extraction.mkdir(exist_ok=True)
     # Even a bundled directory must never attract writes of user data.

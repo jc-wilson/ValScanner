@@ -1,4 +1,4 @@
-"""Create a Windows executable with a fresh, consistent application identity."""
+"""Create a Windows executable named after this Windows user's settings folder."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -8,7 +8,6 @@ from pathlib import Path
 import re
 import secrets
 import shutil
-import string
 import subprocess
 import sys
 import uuid
@@ -17,11 +16,26 @@ import uuid
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
+from core.paths import local_name
+
+APP_OPEN_EXIT_CODE = 73     # scripts/bootstrap.ps1 explains this one to the user
+
+
+def app_is_open(executable):
+    """Windows refuses to open a running .exe for writing."""
+    try:
+        with open(executable, 'r+b'):
+            return False
+    except FileNotFoundError:
+        return False
+    except PermissionError:
+        return True
+
 
 def prepare_build():
-    alphabet = ''.join(c for c in string.ascii_lowercase if c not in 'vs')
-    name = ''.join(secrets.choice(alphabet) for _ in range(16))
-    stage = ROOT / 'build' / name
+    name = local_name()
+    # The name repeats, so each build still needs a staging folder of its own.
+    stage = ROOT / 'build' / f'{name}-{secrets.token_hex(4)}'
     stage.mkdir(parents=True, exist_ok=False)
     for folder in ('core', 'frontend', 'backend'):
         target = stage / folder
@@ -180,6 +194,9 @@ def main():
     args = parser.parse_args()
     if sys.platform != 'win32':
         parser.error('Build the Windows executable on Windows.')
+    if not args.prepare_only and app_is_open(ROOT / 'dist' / f'{local_name()}.exe'):
+        print('The app is still open, so its file cannot be replaced.', flush=True)
+        sys.exit(APP_OPEN_EXIT_CODE)
     name, stage = prepare_build()
     print(f'Build name: {name}', flush=True)
     if args.prepare_only:

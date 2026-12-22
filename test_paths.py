@@ -17,7 +17,7 @@ class PathTests(unittest.TestCase):
         self.exe_dir, self.bundle = root / 'anywhere', root / 'bundle'
         self.exe_dir.mkdir()
         self.bundle.mkdir()
-        self.data = root / 'Local' / 'ValScanner'
+        self.data = root / 'Local' / paths.local_name()
         for patcher in (
             patch.dict(os.environ, {'LOCALAPPDATA': str(root / 'Local')}),
             patch.object(sys, 'frozen', True, create=True),
@@ -32,6 +32,14 @@ class PathTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
         return path
+
+    def test_name_is_the_same_every_time_and_differs_between_users(self):
+        def name(home):
+            with patch('core.paths.os.path.expanduser', return_value=home):
+                return paths.local_name()
+        self.assertEqual(name('C:\\Users\\Example'), 'dxpfnmqxnbdnbuyf')
+        self.assertEqual(name('c:/users/example/'), name('C:\\Users\\Example'))
+        self.assertNotEqual(name('C:\\Users\\Example'), name('C:\\Users\\Other'))
 
     def test_settings_are_saved_in_app_data_and_nothing_beside_the_exe(self):
         from core.app_state import load_app_state, save_app_state

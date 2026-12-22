@@ -42,6 +42,7 @@ from core.map_instalock_agent import map_instalock_agent
 from core.owned_agents import OwnedAgents
 from core.owned_skins import OwnedSkins
 from core.party_tracker import PartyTracker
+from core.paths import data_root
 from core.player_icons import PLAYER_ICON_TIMEOUT_SECONDS, PLAYER_ICONS_URL, normalize_player_icon_rules
 from core.player_loadout import PlayerLoadout
 from core.presence_mode import PRESENCE_MODE_OFFLINE, PRESENCE_MODE_ONLINE, normalize_presence_mode
@@ -428,6 +429,12 @@ class AppController(QObject):
     @Slot()
     def openWebsite(self):
         QDesktopServices.openUrl(QUrl(WEBSITE_URL))
+
+    @Slot()
+    def openSettingsFolder(self):
+        folder = data_root()
+        os.makedirs(folder, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
 
     # ======================================================================
     # Live match

@@ -22,7 +22,7 @@ You do not need any coding knowledge to use it.
 
 You do not need to install Python or type any commands. Setup handles that for you.
 
-**The app will have a random name. This is expected.** If you cannot find it, open the **dist** folder inside the extracted folder and look for a file whose type is **Application**.
+**The app will have a random-looking name. This is expected.** It stays the same on your PC each time you update. If you cannot find it, open the **dist** folder inside the extracted folder and look for a file whose type is **Application**.
 
 ## Using it after setup
 
@@ -36,7 +36,7 @@ Keep an internet connection available so the app can load live information and s
 
 The app is a single file. You can move it anywhere, such as your desktop, and delete the folder it was built in.
 
-Your settings and loadouts are saved separately, in your Windows user folder. To see them, press **Windows key + R**, type `%LOCALAPPDATA%\ValScanner` and press Enter.
+Your settings and loadouts are saved separately, in your Windows user folder. To see them, open **Settings** in the app and click **Open settings folder**.
 
 To update, download the latest ZIP and follow the setup steps again. The new app finds your settings by itself.
 
@@ -44,8 +44,9 @@ To update, download the latest ZIP and follow the setup steps again. The new app
 
 ## If something goes wrong
 
+- **It says your app is still open:** Close the app. If it is still running in the background, right-click its icon next to the Windows clock and quit it. Then run **build_exe.bat** again.
 - **It says to extract the ZIP:** Right-click the ZIP and choose **Extract All**. Run setup from the extracted folder.
 - **Setup seems slow:** Leave the window open. The first setup can take several minutes.
 - **A download fails:** Check your internet connection, then double-click **build_exe.bat** again.
-- **You cannot find the app:** Look in the **dist** folder for a randomly named **Application** file.
+- **You cannot find the app:** Look in the **dist** folder for an **Application** file with a random-looking name.
 - **Setup still fails:** Open the **build** folder, then **setup.log**. Include the error near the bottom when asking for help.

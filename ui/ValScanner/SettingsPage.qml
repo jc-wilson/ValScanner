@@ -118,6 +118,11 @@ Item {
                     Rectangle { width: 10; height: 10; radius: 5; color: backend.riotConnected ? Theme.success : Theme.warning }
                 }
                 PlainRow {
+                    title: "Saved files"
+                    description: "Your settings, loadouts and downloaded pictures. They stay here when you move or update the app."
+                    AppButton { compact: true; iconName: "external"; text: "Open settings folder"; onClicked: backend.openSettingsFolder() }
+                }
+                PlainRow {
                     title: "Version"
                     description: backend.appVersion + (backend.demoMode ? "  ·  demo mode" : "")
                     AppButton { compact: true; iconName: "globe"; text: "ValScanner.com"; onClicked: backend.openWebsite() }

@@ -22,6 +22,7 @@ if "--verify-build" in sys.argv:
         from PySide6.QtQuickControls2 import QQuickStyle
         from core.app_identity import APP_NAME, APP_ICON_PATH
         from core.app_state import get_external_path
+        from core.paths import local_name
         from core.resource_cache import seed_runtime_resources, valid_metadata
         import tempfile
         assert Path(sys.executable).stem == APP_NAME, "Executable and bundled identity differ"
@@ -32,7 +33,7 @@ if "--verify-build" in sys.argv:
         for name in ("Random", "Duelist", "Initiator", "Controller", "Sentinel"):
             icon_path = Path(sys._MEIPASS) / "assets" / "agents" / f"{name}.png"
             assert not QIcon(str(icon_path)).isNull(), f"Bundled agent option icon missing: {name}"
-        assert Path(get_external_path("loadouts")) == Path(os.environ["LOCALAPPDATA"]) / "ValScanner" / "loadouts"
+        assert Path(get_external_path("loadouts")) == Path(os.environ["LOCALAPPDATA"]) / local_name() / "loadouts"
         bundle = Path(sys._MEIPASS)
         images = list((bundle / "assets").rglob("*.png"))
         for path in images:
