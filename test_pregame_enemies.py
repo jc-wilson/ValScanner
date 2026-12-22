@@ -201,6 +201,49 @@ class PregameEnemyTests(unittest.IsolatedAsyncioTestCase):
         self.session.failed_details = set()
         self.assertIsNotNone(await self.rank._match_details(self.session, "history-ally-2"))
 
+    def fail_matches(self, puuid, history, page="startIndex=0"):
+        """Give one player these match IDs. Any called "gone..." can't be downloaded."""
+        real = self.session.request
+
+        def request(method, url, **kwargs):
+            if f"/history/{puuid}?" in url and page in url:
+                self.session.calls.append((method, url, kwargs))
+                return MockResponse({"Total": 7, "History": [{"MatchID": match} for match in history]})
+            if "/matches/gone" in url:
+                self.session.calls.append((method, url, kwargs))
+                if url.endswith("offline"):
+                    raise asyncio.TimeoutError()
+                return MockResponse({"error": "mock"}, 404)
+            return real(method, url, **kwargs)
+
+        self.session.request = request
+
+    async def test_failed_matches_are_skipped_and_the_rest_still_count(self):
+        self.fail_matches("ally-1", ["gone-1", "history-ally-1", "gone-offline"])
+        await self.rank.valo_stats(prematch_id=self.match_id)
+        player = self.rank.frontend_data["ally-1"]
+        self.assertEqual((player["matches"], player["kd"], player["rank"], player["level"]), (1, "1.5", "Gold 2", 55))
+
+    async def test_rank_still_shows_when_every_match_fails_and_a_refresh_retries(self):
+        real = self.session.request
+        self.fail_matches("ally-1", ["gone-1", "gone-offline"])
+        await self.rank.valo_stats(prematch_id=self.match_id)
+        player = self.rank.frontend_data["ally-1"]
+        self.assertEqual((player["rank"], player["rr"], player["kd"]), ("Gold 2", 42, "N/A"))
+        self.assertEqual(self.rank.frontend_data["ally-2"]["kd"], "1.5")
+        self.session.request = real
+        await self.rank.valo_stats(prematch_id=self.match_id)
+        self.assertEqual(self.rank.frontend_data["ally-1"]["kd"], "1.5")
+
+    async def test_load_more_carries_on_past_a_failed_match(self):
+        await self.rank.valo_stats(prematch_id=self.match_id)
+        self.fail_matches("ally-1", ["gone-1"], page="startIndex=5")
+        await self.rank.load_more_matches()
+        games = {puuid: player["matches"] for puuid, player in self.rank.frontend_data.items()}
+        self.assertEqual(games.pop("ally-1"), 1)
+        self.assertEqual(set(games.values()), {2})
+        self.assertEqual(self.rank.start, 10)
+
     def set_loadout_players(self, puuids):
         self.session.loadouts = {"Loadouts": [
             {"Subject": puuid, "Items": self.cosmetics(f"pregame-{puuid}")}
