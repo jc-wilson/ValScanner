@@ -227,8 +227,8 @@ class VersionTests(unittest.TestCase):
             await self.flow._change_account(change, "Switching")
 
     async def test_switching_swaps_the_login_while_riot_is_closed_then_reconnects(self):
-        await self.started()
-        self.running[:] = ["RiotClientServices.exe"]
+        await self.started()                        # leaves Valorant open too
+        self.assertIn("VALORANT.exe", self.running)
         old_listener, seen = self.flow.ws_task, []
         await self.switched(lambda: seen.append((list(self.running), self.flow.ws_task)))
         self.assertEqual(seen, [([], None)])        # nothing left that could reopen Riot
@@ -240,16 +240,14 @@ class VersionTests(unittest.TestCase):
         self.assertTrue(self.flow.detection)
         self.assertFalse(self.flow._switching_account)
 
-    async def test_switching_never_closes_an_open_game_or_loses_an_unsaved_login(self):
-        await self.started()                        # leaves VALORANT.exe running
+    async def test_switching_never_loses_an_unsaved_login(self):
+        await self.started()
         change = MagicMock()
-        await self.switched(change)
-        self.running[:] = ["RiotClientServices.exe"]
         self.flow._account_state = "unsaved"
         await self.switched(change)
         change.assert_not_called()
         self.service.kill_game_processes.assert_not_awaited()
-        self.assertEqual(self.flow.notice.emit.call_count, 2)
+        self.flow.notice.emit.assert_called_once()
         self.assertFalse(self.flow.ws_task.done())
 
     async def test_a_failed_switch_reopens_riot_and_says_why(self):

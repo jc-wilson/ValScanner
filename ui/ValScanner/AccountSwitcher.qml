@@ -125,7 +125,7 @@ ColumnLayout {
         id: addDialog
         title: "Add another account?"
         iconName: "plus"
-        message: "Riot Client restarts on its login screen. Log in with <b>Stay signed in</b> ticked, then click <b>Save this account</b> here.<br><br>Don't use Sign out in Riot Client. That can end a saved login."
+        message: "This closes Valorant and opens Riot Client on its login screen. Log in with <b>Stay signed in</b> ticked, then click <b>Save this account</b> here.<br><br>Don't use Sign out in Riot Client. That can end a saved login."
         confirmText: "Open login screen"
         onConfirmed: backend.addAccount()
     }

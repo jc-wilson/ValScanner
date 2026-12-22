@@ -1188,7 +1188,7 @@ class AppController(QObject):
         self._spawn(self._change_account(self._account_store.sign_in_new, "Opening Riot's login screen..."))
 
     async def _change_account(self, change, message):
-        """Close Riot, swap the login, open Riot again and start fresh as the new account."""
+        """Close Valorant and Riot, swap the login, open Riot again and start fresh as the new account."""
         if self._switching_account or self._active(self._close_task) or self._active(self._background_helper_task):
             return
         self.refreshAccounts()
@@ -1198,10 +1198,6 @@ class AppController(QObject):
         self._set("_switching_account", True, self.accountsChanged)
         closed = False
         try:
-            running = await self.startup_coordinator.refresh_running_processes()
-            if any(name.upper().startswith("VALORANT") for name in running):
-                self.notice.emit("Close Valorant first", "Switching restarts Riot Client, so Valorant has to be closed.")
-                return
             if self._restart_answer is not None or not self.startup_coordinator.mitm_service.riot_client_path.exists():
                 self.notice.emit("Couldn't switch account", "Riot Client isn't ready yet. Try again in a moment.")
                 return
