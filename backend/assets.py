@@ -131,15 +131,19 @@ def _skin_index():
     index = {}
     for skin in (_load_json(os.path.join("core", "skin_uuids.json")) or {}).get("data", []):
         skin_uuid = _norm(skin.get("uuid"))
-        skin_icon = skin.get("displayIcon") or skin.get("fullRender") or ""
+        base = (skin.get("chromas") or [{}])[0]
+        skin_icon = (skin.get("displayIcon") or skin.get("fullRender")
+                     or base.get("displayIcon") or base.get("fullRender") or "")
         name = skin.get("displayName") or ""
+        if name == "Standard Bulldog":  # its icons are an X placeholder; the render is the real gun
+            skin_icon = base.get("fullRender") or skin_icon
         if skin_uuid:
             index[skin_uuid] = (name, skin_icon, skin_uuid)
         for chroma in skin.get("chromas", []) or []:
             chroma_uuid = _norm(chroma.get("uuid"))
             if chroma_uuid:
                 chroma_icon = chroma.get("displayIcon") or chroma.get("fullRender") or skin_icon
-                if name == "Standard Warden" and skin_icon:
+                if name in ("Standard Warden", "Standard Bulldog") and skin_icon:
                     chroma_icon = skin_icon
                 index[chroma_uuid] = (chroma.get("displayName") or name, chroma_icon, skin_uuid)
         for level in skin.get("levels", []) or []:

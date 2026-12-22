@@ -66,7 +66,10 @@ ApplicationWindow {
             id: sidebar
             Layout.fillHeight: true
             logoSource: win.logoSource
-            onNavigate: (index) => sidebar.currentIndex = index
+            onNavigate: (index) => {
+                if (index === 0 && livePage.fullPlayerPage) livePage.selectedPuuid = ""
+                sidebar.currentIndex = index
+            }
         }
 
         StackLayout {

@@ -1,7 +1,9 @@
 """Player row building for the Qt Quick UI; no Qt, Riot or network needed."""
 
 import unittest
+from unittest.mock import patch
 
+from backend import assets
 from backend.players import build_row, split_teams, stat_band, player_skins, clipboard_name, starting_side
 from core.demo_data import build_demo_match
 
@@ -43,6 +45,22 @@ class RowTests(unittest.TestCase):
     def test_skins_cover_every_weapon(self):
         skins = player_skins(self.players[self.me])
         self.assertEqual(len(skins), 21)
+
+
+class SkinPictureTests(unittest.TestCase):
+    def tearDown(self):
+        assets.clear_caches()
+
+    def test_skins_without_their_own_icon_still_get_a_picture(self):
+        def skin(name, icon, chroma_icon, render):
+            return {"uuid": name, "displayName": name, "displayIcon": icon, "levels": [{"uuid": name + "-level"}],
+                    "chromas": [{"uuid": name + "-chroma", "displayIcon": chroma_icon, "fullRender": render}]}
+        data = {"data": [skin("Standard Bulldog", "x.png", "x.png", "gun.png"), skin("Nitro Odin", None, None, "odin.png")]}
+        assets.clear_caches()
+        with patch("backend.assets._load_json", return_value=data):
+            for name, picture in (("Standard Bulldog", "gun.png"), ("Nitro Odin", "odin.png")):
+                for part in ("-level", "-chroma"):
+                    self.assertEqual(assets.skin_icon(name + part), picture)
 
 
 class SplitTests(unittest.TestCase):

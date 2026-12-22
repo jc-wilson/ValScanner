@@ -123,6 +123,9 @@ async def take_screenshots(root, controller, directory):
     if len(players) > 1:
         root.setProperty("selectedPuuid", players[1]["puuid"])
         await shot("02_live_match_detail", wait=2.5)
+        root.resize(1920, 1000)
+        await shot("02b_live_match_detail_1080p", wait=1.5)
+        root.resize(1600, 960)
         root.setProperty("selectedPuuid", "")
     root.setProperty("currentPage", 1)
     await shot("03_loadouts", wait=3.0)

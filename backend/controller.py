@@ -19,6 +19,7 @@ from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 
 from backend import assets, loadouts
+from backend import rank_graph
 from backend.players import build_row, player_skins, split_teams, starting_side
 from core.agent_selection import AGENT_NAMES, ROLE_AGENTS, SELECTION_TOKENS, normalize_random_selections, random_agent_pool
 from core.api_client import ValoRank
@@ -600,6 +601,10 @@ class AppController(QObject):
     def playerSkins(self, puuid):
         player = (getattr(self.valo_rank, "frontend_data", None) or {}).get(puuid)
         return player_skins(player) if isinstance(player, dict) else []
+
+    @Slot(str, result="QVariantMap")
+    def playerRankHistory(self, puuid):
+        return rank_graph.build((getattr(self.valo_rank, "frontend_data", None) or {}).get(puuid))
 
     @Slot()
     def loadMoreGames(self):

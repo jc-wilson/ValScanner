@@ -12,6 +12,7 @@ import os
 import random
 
 from core.app_state import get_external_path
+from core.rank_history import IMMORTAL_1, IMMORTAL_POINTS, IRON_1, RANK_NAMES, points
 from core.weapons import WEAPON_ORDER
 
 DEMO_SNAPSHOT_RELATIVE_PATH = os.path.join("dev", "demo_match.json")
@@ -27,6 +28,7 @@ _RANKS = [
     "Immortal 1", "Immortal 2", "Immortal 3", "Radiant",
 ]
 _PEAK_ACTS = ["E9A3", "E9A1", "E8A3", "V25A6", "V26A1", "V26A2"]
+_ACTS = ["E8A3", "E9A1", "E9A2", "E9A3"] + [f"V{year}A{act}" for year in (25, 26) for act in range(1, 7)]
 _NAMES = [
     ("Wilson", "EUW"), ("Moss", "0001"), ("echo", "fps"), ("Vex", "kj"),
     ("lune", "7777"), ("nova", "raze"), ("Sixteen Char Nam", "12345"), ("frost", "ice"),
@@ -63,6 +65,9 @@ def _skins_by_weapon():
         levels = skin.get("levels") or []
         if not levels or not levels[0].get("uuid"):
             continue
+        if "/Melee/" in str(skin.get("assetPath") or "") and skin.get("displayIcon"):
+            by_weapon["Knife"].append(levels[0]["uuid"])
+            continue
         for weapon in WEAPON_ORDER:
             if weapon != "Knife" and display_name.endswith(f" {weapon}"):
                 by_weapon[weapon].append(levels[0]["uuid"])
@@ -89,6 +94,38 @@ def _random_stats(rng):
         "kd": f"{rng.uniform(0.7, 1.6):.2f}",
         "hs": f"{rng.uniform(14, 42):.1f}",
     }
+
+
+def _random_rank_history(rng, player):
+    """A believable climb that ends on the player's current rank."""
+    if player["matches"] == 0:
+        return {}
+    tier = RANK_NAMES.index(player["rank"]) + IRON_1
+    now = points(tier, player["rr"])
+    maps = [m["mapUrl"] for m in (_load_json(os.path.join("core", "map_uuids.json")) or {}).get("data", [])
+            if m.get("mapUrl") and m.get("listViewIcon")] or [""]
+    changes = player["rating_change"] + [rng.choice([-1, 1, 1]) * rng.randint(9, 26) for _ in range(15)]
+    recent, value, day = [], now, 24 * 60 * 60 * 1000
+    for index, earned in enumerate(changes):
+        shown = max(0, value)
+        above = shown >= IMMORTAL_POINTS
+        recent.append({
+            "tier": max(tier, IMMORTAL_1) if above else shown // 100 + IRON_1,
+            "rr": shown - IMMORTAL_POINTS if above else shown % 100,
+            "earned": earned,
+            "map": rng.choice(maps),
+            "time": 1797800000000 - index * day // 2,
+        })
+        value -= earned
+    career, act_tier = [], tier
+    peak = RANK_NAMES.index(player["peak_rank"]) + IRON_1
+    for index in range(rng.randint(5, 14)):
+        games = rng.randint(12, 160)
+        career.append({"act": _ACTS[-1 - index], "tier": act_tier, "rr": rng.randint(0, 99),
+                       "games": games, "wins": round(games * rng.uniform(0.44, 0.58))})
+        act_tier = max(IRON_1, min(peak, act_tier + rng.choice([-3, -2, -1, -1, 0, 1, 1])))
+    career[0]["rr"] = min(99, player["rr"])
+    return {"career": career[::-1], "recent": recent[::-1]}
 
 
 def build_demo_match(seed=None):
@@ -133,6 +170,8 @@ def build_demo_match(seed=None):
                 "is_partied": True,
             })
         frontend_data[puuid] = player
+
+        player["rank_history"] = _random_rank_history(random.Random(f"{seed}-{index}"), player)
 
     gs = [rng.choice(_MODES), rng.choice(_SERVERS)]
     return frontend_data, gs, DEMO_SELF_PUUID

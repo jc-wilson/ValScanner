@@ -1,3 +1,4 @@
+from core import rank_history
 from core.detection import MatchDetectionHandler
 from core.local_api import LockfileHandler
 from core.valorant_uuid import UUIDHandler
@@ -28,6 +29,7 @@ class ValoRank:
         self.zero_check = {}  # Total amount of competitive matches a player has that can be loaded
         self.mmr = {}
         self.rating_changes = {}
+        self.rank_history = {}
         self.match_stats = {}
         self.pip = {}  # Duplicate of player_info_pre so that it doesn't get lost when you load into a match
         self.handler = MatchDetectionHandler()
@@ -431,6 +433,7 @@ class ValoRank:
             self.zero_check = {}
             self.mmr = {}
             self.rating_changes = {}
+            self.rank_history = {}
             self.match_stats = {}
             self.pip = {}
             self.start = 5
@@ -488,6 +491,8 @@ class ValoRank:
                     f"MMR request for {puuid}",
                     headers=self.modified_header,
                 )
+
+                self._save_career(puuid, valorant_mmr)
 
                 if valorant_mmr["LatestCompetitiveUpdate"]:
                     peak_rank = 0
@@ -658,21 +663,11 @@ class ValoRank:
                     self.used_puuids.append(puuid)
                     return
                 else:
-                    if self.zero_check[puuid] >= 4:
-                        end_index = 3
-                    else:
-                        end_index = self.zero_check[puuid]
-                    rating_change = await self.request_json(
-                        session,
-                        "GET",
-                        f"https://pd.{self.handler.shard}.a.pvp.net/mmr/v1/players/{puuid}/competitiveupdates?startIndex=0&endIndex={end_index}&queue=competitive",
-                        f"Competitive updates request for {puuid}",
-                        headers=self.handler.match_id_header,
-                    )
-
-                    self.rating_changes[puuid] = []
-                    for match in rating_change["Matches"]:
-                        self.rating_changes[puuid].append(match["RankedRatingEarned"])
+                    rating_change = await self._competitive_updates(session, puuid)
+                    self.rank_history.setdefault(puuid, {})["recent"] = rank_history.recent(rating_change)
+                    self.rating_changes[puuid] = [
+                        match["RankedRatingEarned"] for match in rating_change["Matches"][:5]
+                    ]
 
                 riot_match_ids = []
                 for match in riot_matches["History"]:
@@ -702,6 +697,8 @@ class ValoRank:
 
         for index, puuid in enumerate(self.cmp):
             if puuid in self.frontend_data:
+                if puuid in self.rank_history:
+                    self.frontend_data[puuid]["rank_history"] = self.rank_history[puuid]
                 agent_name = self._agent_name_for_puuid(puuid)
                 self.frontend_data[puuid]["agent"] = agent_name
                 self.frontend_data[puuid].update(self._name_fields_for_puuid(puuid, agent_name))
@@ -709,6 +706,38 @@ class ValoRank:
         await self.assign_skins()
         self.apply_party_metadata()
         return True
+
+    def _save_career(self, puuid, mmr):
+        """Rank per act. It only feeds the graphs, so bad data must not cost the player's stats."""
+        try:
+            acts = {
+                season["uuid"]: (season["startTime"], self.uuid_handler.season_converter(season["uuid"]).upper())
+                for season in self.uuid_handler.season_uuids.get("data", [])
+                if season.get("type") == "EAresSeasonType::Act"
+            }
+            self.rank_history.setdefault(puuid, {})["career"] = rank_history.career(mmr, acts, self.e1_to_e4)
+        except (AttributeError, KeyError, TypeError, ValueError) as exc:
+            print(f"Rank history unavailable for {puuid}: {exc!r}")
+
+    async def _competitive_updates(self, session, puuid):
+        """Recent RR changes. Asks for enough to draw a graph, else the three we always used."""
+        total = self.zero_check[puuid]
+        counts = [min(rank_history.RECENT_GAMES, total)]
+        if counts[0] > 3:
+            counts.append(3)
+        for count in counts:
+            try:
+                return await self.request_json(
+                    session,
+                    "GET",
+                    f"https://pd.{self.handler.shard}.a.pvp.net/mmr/v1/players/{puuid}/competitiveupdates?startIndex=0&endIndex={count}&queue=competitive",
+                    f"Competitive updates request for {puuid}",
+                    headers=self.handler.match_id_header,
+                )
+            except RuntimeError as exc:
+                if count == counts[-1]:
+                    raise
+                print(f"{exc}. Trying a shorter RR history.")
 
     async def calc_stats(self, puuid, session):
         stats_list = []
@@ -835,6 +864,7 @@ class ValoRank:
             "peak_act": self.mmr[puuid]["highest_rank"]["season"].upper(),
             "team": bor,
             "rating_change": self.rating_changes[puuid],
+            "rank_history": self.rank_history.get(puuid, {}),
             "puuid": puuid
         }
 

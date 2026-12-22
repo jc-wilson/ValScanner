@@ -20,3 +20,5 @@ DelayField 1.0 DelayField.qml
 LoadoutsPage 1.0 LoadoutsPage.qml
 SettingsPage 1.0 SettingsPage.qml
 FriendPicker 1.0 FriendPicker.qml
+PlayerPage 1.0 PlayerPage.qml
+RankGraph 1.0 RankGraph.qml

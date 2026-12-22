@@ -58,7 +58,11 @@ def _get_skin_asset_index():
     index = {}
     for skin in payload.get("data", []):
         skin_uuid = _normalize_asset_id(skin.get("uuid"))
-        skin_icon = skin.get("displayIcon") or skin.get("fullRender")
+        base = (skin.get("chromas") or [{}])[0]
+        skin_icon = (skin.get("displayIcon") or skin.get("fullRender")
+                     or base.get("displayIcon") or base.get("fullRender"))
+        if skin.get("displayName") == "Standard Bulldog":  # its icons are an X placeholder
+            skin_icon = base.get("fullRender") or skin_icon
         if skin_uuid and skin_icon:
             index[skin_uuid] = skin_icon
 
@@ -66,7 +70,7 @@ def _get_skin_asset_index():
             chroma_uuid = _normalize_asset_id(chroma.get("uuid"))
             chroma_icon = chroma.get("displayIcon") or chroma.get("fullRender") or skin_icon
             # The API's standard Warden chroma icon is currently a placeholder.
-            if skin.get("displayName") == "Standard Warden" and skin_icon:
+            if skin.get("displayName") in ("Standard Warden", "Standard Bulldog") and skin_icon:
                 chroma_icon = skin_icon
             if chroma_uuid and chroma_icon:
                 index[chroma_uuid] = chroma_icon

@@ -5,6 +5,8 @@ import QtQuick.Layouts
 Item {
     id: page
     property string selectedPuuid: ""
+    // false brings back the old side panel (PlayerDetail.qml).
+    property bool fullPlayerPage: true
     signal flagRequested(string puuid, string name)
 
     readonly property var selectedPlayer: {
@@ -18,9 +20,24 @@ Item {
     readonly property bool floatDetail: width < 1300
     readonly property bool hasPlayers: backend.allyPlayers.length + backend.enemyPlayers.length > 0
 
-    Keys.onEscapePressed: selectedPuuid = ""
+    Shortcut {
+        sequences: ["Escape"]
+        enabled: page.visible && page.selectedPlayer !== null
+        onActivated: page.selectedPuuid = ""
+    }
+
+    PlayerPage {
+        id: playerPage
+        anchors.fill: parent
+        visible: page.fullPlayerPage && page.selectedPlayer !== null
+        player: visible ? page.selectedPlayer : null
+        onCloseRequested: page.selectedPuuid = ""
+        onPlayerPicked: (puuid) => page.selectedPuuid = puuid
+        onFlagRequested: (puuid, name) => page.flagRequested(puuid, name)
+    }
 
     RowLayout {
+        visible: !playerPage.visible
         anchors.fill: parent
         anchors.margins: 20
         spacing: 16
@@ -125,7 +142,7 @@ Item {
 
         PlayerDetail {
             Layout.fillHeight: true
-            Layout.preferredWidth: page.selectedPlayer && !page.floatDetail ? 400 : 0
+            Layout.preferredWidth: page.selectedPlayer && !page.fullPlayerPage && !page.floatDetail ? 400 : 0
             visible: Layout.preferredWidth > 1
             player: page.selectedPlayer
             onCloseRequested: page.selectedPuuid = ""
@@ -135,7 +152,7 @@ Item {
     }
 
     PlayerDetail {
-        visible: page.floatDetail && page.selectedPlayer !== null
+        visible: !page.fullPlayerPage && page.floatDetail && page.selectedPlayer !== null
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         anchors.right: parent.right
