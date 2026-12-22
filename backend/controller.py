@@ -114,6 +114,7 @@ class AppController(QObject):
     statusChanged = Signal()
     loadingChanged = Signal()
     playersChanged = Signal()
+    rankHistoryLoaded = Signal(str)            # puuid
     matchInfoChanged = Signal()
     busyChanged = Signal()
     agentStateChanged = Signal()
@@ -145,6 +146,7 @@ class AppController(QObject):
         self.uuid_handler.agent_uuid_function()
         self.uuid_handler.skin_uuid_function()
         self.uuid_handler.season_uuid_function()
+        self._history_loading = set()
         self.owned_agent_handler = OwnedAgents()
 
         self.map_asset_uuids = discover_map_asset_uuids()
@@ -605,6 +607,33 @@ class AppController(QObject):
     @Slot(str, result="QVariantMap")
     def playerRankHistory(self, puuid):
         return rank_graph.build((getattr(self.valo_rank, "frontend_data", None) or {}).get(puuid))
+
+    @Slot(str, result=bool)
+    def loadRankHistory(self, puuid):
+        """Fetch a player's older ranked games. Returns True while rankHistoryLoaded is still to come."""
+        if puuid in self._history_loading:
+            return True
+        if self._demo:
+            history = (self.valo_rank.frontend_data.get(puuid) or {}).get("rank_history") or {}
+            if not history.get("older"):
+                return False
+        elif not self.valo_rank.can_load_rank_history(puuid):
+            return False
+        self._history_loading.add(puuid)
+        self._spawn(self._load_rank_history(puuid))
+        return True
+
+    async def _load_rank_history(self, puuid):
+        try:
+            if self._demo:
+                await asyncio.sleep(0.6)
+                history = self.valo_rank.frontend_data[puuid]["rank_history"]
+                history["recent"] = history.pop("older") + history["recent"]
+            else:
+                await self.valo_rank.load_rank_history(puuid)
+        finally:
+            self._history_loading.discard(puuid)
+            self.rankHistoryLoaded.emit(puuid)
 
     @Slot()
     def loadMoreGames(self):

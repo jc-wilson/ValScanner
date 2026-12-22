@@ -30,6 +30,7 @@ class ValoRank:
         self.mmr = {}
         self.rating_changes = {}
         self.rank_history = {}
+        self.rr_updates = {}  # Riot's own RR entries, newest first, and whether that is all of them
         self.identities = {}  # Player card and title
         self._match_downloads = {}  # Match ID -> download shared by everyone who played in it
         self.match_stats = {}
@@ -444,6 +445,7 @@ class ValoRank:
             self.mmr = {}
             self.rating_changes = {}
             self.rank_history = {}
+            self.rr_updates = {}
             self.identities = {}
             self._match_downloads = {}
             self.match_stats = {}
@@ -674,6 +676,7 @@ class ValoRank:
                 else:
                     rating_change = await self._competitive_updates(session, puuid)
                     self.rank_history.setdefault(puuid, {})["recent"] = rank_history.recent(rating_change)
+                    self.rr_updates[puuid] = {"matches": list(rating_change["Matches"]), "complete": False}
                     self.rating_changes[puuid] = [
                         match["RankedRatingEarned"] for match in rating_change["Matches"][:5]
                     ]
@@ -744,6 +747,50 @@ class ValoRank:
                 if count == counts[-1]:
                     raise
                 print(f"{exc}. Trying a shorter RR history.")
+
+    def can_load_rank_history(self, puuid):
+        """False while the lobby is loading, for players with no ranked games, and once it's all here."""
+        updates = self.rr_updates.get(puuid) or {}
+        return bool(
+            puuid in self.used_puuids
+            and (self.rank_history.get(puuid) or {}).get("career")
+            and not updates.get("complete")
+            and time.monotonic() >= updates.get("retry_at", 0)
+        )
+
+    async def load_rank_history(self, puuid):
+        """Fetch older RR changes for one player, up to FULL_HISTORY games. Returns True if any were added."""
+        # Kept locally, because a new match replaces all of these while we wait.
+        history = self.rank_history.setdefault(puuid, {})
+        updates = self.rr_updates.setdefault(puuid, {"matches": [], "complete": False})
+        matches, session = updates["matches"], SharedSession.get()
+        added = False
+        while len(matches) < rank_history.FULL_HISTORY:
+            start = len(matches)
+            end = min(start + rank_history.RECENT_GAMES, rank_history.FULL_HISTORY)
+            try:
+                page = (await self.request_json(
+                    session,
+                    "GET",
+                    f"https://pd.{self.handler.shard}.a.pvp.net/mmr/v1/players/{puuid}/competitiveupdates?startIndex={start}&endIndex={end}&queue=competitive",
+                    f"Older competitive updates request for {puuid}",
+                    headers=self.modified_header,
+                    retries=2,
+                )).get("Matches") or []
+            except (RuntimeError, aiohttp.ClientError, asyncio.TimeoutError) as exc:
+                print(f"Older RR history unavailable: {exc}")
+                updates["retry_at"] = time.monotonic() + 30
+                return added
+            seen = {match.get("MatchID") for match in matches}
+            new = [match for match in page if match.get("MatchID") not in seen]
+            matches.extend(new)
+            if new:
+                added = True
+                history["recent"] = rank_history.recent({"Matches": matches})
+            if len(new) < end - start:  # Riot has no more
+                break
+        updates["complete"] = True
+        return added
 
     async def calc_stats(self, puuid, session):
         stats_list = []

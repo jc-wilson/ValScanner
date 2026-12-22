@@ -16,10 +16,29 @@ Item {
     property var skins: []
     property var history: ({})
     property bool showCareer: false
+    property bool loadingHistory: false
 
     onPlayerChanged: {
         skins = player ? backend.playerSkins(player.puuid) : []
         history = player ? backend.playerRankHistory(player.puuid) : ({})
+        loadingHistory = false
+        if (player) olderGames.restart()
+        else olderGames.stop()
+    }
+
+    // Older games cost extra Riot requests, so clicking quickly through the lobby skips them.
+    Timer {
+        id: olderGames
+        interval: 350
+        onTriggered: page.loadingHistory = page.player !== null && backend.loadRankHistory(page.player.puuid)
+    }
+    Connections {
+        target: backend
+        function onRankHistoryLoaded(puuid) {
+            if (page.player === null || page.player.puuid !== puuid) return
+            page.loadingHistory = false
+            page.history = backend.playerRankHistory(puuid)
+        }
     }
 
     readonly property var mainWeapons: ["Vandal", "Phantom", "Knife"]
@@ -259,6 +278,7 @@ Item {
                     Layout.preferredHeight: 1
                     title: page.compact ? "" : "Recent games"
                     graph: page.history.recent || ({})
+                    loading: page.loadingHistory
                     emptyText: "No recent ranked games"
                 }
                 RankGraph {

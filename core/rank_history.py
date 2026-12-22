@@ -4,7 +4,8 @@
 starting at Iron 1. From Immortal up, RR keeps counting instead of resetting.
 """
 
-RECENT_GAMES = 20
+RECENT_GAMES = 20     # one request, made for everyone
+FULL_HISTORY = 60     # loaded when someone's page is opened
 IRON_1, IMMORTAL_1, RADIANT = 3, 24, 27
 IMMORTAL_POINTS = (IMMORTAL_1 - IRON_1) * 100
 RANK_NAMES = [

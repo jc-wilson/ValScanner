@@ -139,6 +139,16 @@ def _random_rank_history(rng, player):
             "time": 1797800000000 - index * day // 2,
         })
         value -= earned
+    # Games that only load once the player's page is opened, like the real thing.
+    more, older = random.Random(repr(recent)), []
+    for index in range(len(recent), more.choice([20, 34, 60, 60])):
+        earned = more.choice([-1, 1, 1, -1, 1]) * more.randint(9, 26)
+        shown = max(0, value)
+        above = shown >= IMMORTAL_POINTS
+        older.append({"tier": IMMORTAL_1 if above else shown // 100 + IRON_1,
+                      "rr": shown - IMMORTAL_POINTS if above else shown % 100, "earned": earned,
+                      "map": more.choice(maps), "time": 1797800000000 - index * day // 2})
+        value -= earned
     career, act_tier = [], tier
     peak = RANK_NAMES.index(player["peak_rank"]) + IRON_1
     for index in range(rng.randint(5, 14)):
@@ -147,7 +157,7 @@ def _random_rank_history(rng, player):
                        "games": games, "wins": round(games * rng.uniform(0.44, 0.58))})
         act_tier = max(IRON_1, min(peak, act_tier + rng.choice([-3, -2, -1, -1, 0, 1, 1])))
     career[0]["rr"] = min(99, player["rr"])
-    return {"career": career[::-1], "recent": recent[::-1]}
+    return {"career": career[::-1], "recent": recent[::-1], "older": older[::-1]}
 
 
 def build_demo_match(seed=None):

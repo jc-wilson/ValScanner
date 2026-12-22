@@ -6,6 +6,7 @@ Item {
     property var graph: ({})
     property string title: ""
     property string emptyText: "No ranked history"
+    property bool loading: false
 
     readonly property var points: graph.points || []
     readonly property var lines: graph.lines || []
@@ -29,7 +30,7 @@ Item {
     Text {
         anchors.right: parent.right
         anchors.baseline: heading.baseline
-        text: root.graph.summary || ""
+        text: root.loading ? "Loading older games..." : root.graph.summary || ""
         color: Theme.textMuted
         font.pixelSize: Theme.fontSmall + 1
     }
@@ -37,7 +38,7 @@ Item {
     Text {
         anchors.centerIn: parent
         visible: root.points.length === 0
-        text: root.emptyText
+        text: root.loading ? "" : root.emptyText
         color: Theme.textMuted
         font.pixelSize: Theme.fontBody
     }
@@ -105,7 +106,7 @@ Item {
                 required property var modelData
                 required property int index
                 readonly property bool last: index === root.points.length - 1
-                width: index === root.hovered || last ? 10 : 6
+                width: index === root.hovered || last ? 10 : root.points.length > 30 ? 4 : 6
                 height: width
                 radius: width / 2
                 x: root.px(index) - width / 2

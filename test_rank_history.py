@@ -96,5 +96,57 @@ class RequestTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("endIndex=3", self.rank.request_json.await_args.args[2])
 
 
+class OlderGamesTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        from core.api_client import ValoRank
+        self.rank = ValoRank.__new__(ValoRank)
+        self.rank.handler = type("Handler", (), {"shard": "eu"})()
+        self.rank.modified_header = {}
+        self.rank.used_puuids = ["p"]
+        self.rank.rank_history = {"p": {"career": [{}], "recent": []}}
+        self.games = [{"MatchID": str(n), "TierAfterUpdate": 13, "MatchStartTime": n} for n in range(100)]
+        self.rank.rr_updates = {"p": {"matches": self.games[:20], "complete": False}}
+        self.available, self.asked = 100, []
+        self.rank.request_json = self.request
+        patcher = patch("core.api_client.SharedSession.get", return_value=None)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    async def request(self, session, method, url, *args, **kwargs):
+        start, end = (int(part.split("=")[1]) for part in url.split("?")[1].split("&")[:2])
+        self.asked.append((start, end))
+        return {"Matches": self.games[:self.available][start:end]}
+
+    async def test_loads_sixty_in_two_requests_and_only_once(self):
+        self.assertTrue(self.rank.can_load_rank_history("p"))
+        self.assertTrue(await self.rank.load_rank_history("p"))
+        self.assertEqual(self.asked, [(20, 40), (40, 60)])
+        recent = self.rank.rank_history["p"]["recent"]
+        self.assertEqual([game["time"] for game in recent], list(range(59, -1, -1)))
+        self.assertFalse(self.rank.can_load_rank_history("p"))
+
+    async def test_stops_when_riot_runs_out(self):
+        self.available = 27
+        await self.rank.load_rank_history("p")
+        self.assertEqual(self.asked, [(20, 40)])
+        self.assertEqual(len(self.rank.rank_history["p"]["recent"]), 27)
+
+    async def test_repeated_games_are_not_added_twice(self):
+        self.rank.request_json = AsyncMock(return_value={"Matches": self.games[:20]})
+        self.assertFalse(await self.rank.load_rank_history("p"))
+        self.assertEqual(self.rank.request_json.await_count, 1)
+
+    async def test_failure_keeps_what_we_have_and_waits_before_retrying(self):
+        self.rank.request_json = AsyncMock(side_effect=RuntimeError("rate limited"))
+        with patch("builtins.print"):
+            self.assertFalse(await self.rank.load_rank_history("p"))
+        self.assertEqual(len(self.rank.rr_updates["p"]["matches"]), 20)
+        self.assertFalse(self.rank.can_load_rank_history("p"))
+
+    async def test_nothing_is_asked_while_the_lobby_is_still_loading(self):
+        self.rank.used_puuids = []
+        self.assertFalse(self.rank.can_load_rank_history("p"))
+
+
 if __name__ == "__main__":
     unittest.main()
