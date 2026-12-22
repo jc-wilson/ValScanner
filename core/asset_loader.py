@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from PySide6.QtGui import QPixmap
 from PySide6.QtCore import Qt
 from core.http_session import SharedSession
-from core.resource_cache import download_image, valid_image
+from core.resource_cache import download_image, skin_picture, valid_image
 
 _SKIN_ASSET_INDEX = None
 _BUDDY_ASSET_INDEX = None
@@ -58,20 +58,13 @@ def _get_skin_asset_index():
     index = {}
     for skin in payload.get("data", []):
         skin_uuid = _normalize_asset_id(skin.get("uuid"))
-        base = (skin.get("chromas") or [{}])[0]
-        skin_icon = (skin.get("displayIcon") or skin.get("fullRender")
-                     or base.get("displayIcon") or base.get("fullRender"))
-        if skin.get("displayName") == "Standard Bulldog":  # its icons are an X placeholder
-            skin_icon = base.get("fullRender") or skin_icon
+        skin_icon = skin_picture(skin)
         if skin_uuid and skin_icon:
             index[skin_uuid] = skin_icon
 
         for chroma in skin.get("chromas", []):
             chroma_uuid = _normalize_asset_id(chroma.get("uuid"))
-            chroma_icon = chroma.get("displayIcon") or chroma.get("fullRender") or skin_icon
-            # The API's standard Warden chroma icon is currently a placeholder.
-            if skin.get("displayName") in ("Standard Warden", "Standard Bulldog") and skin_icon:
-                chroma_icon = skin_icon
+            chroma_icon = skin_picture(skin, chroma)
             if chroma_uuid and chroma_icon:
                 index[chroma_uuid] = chroma_icon
 
@@ -465,7 +458,7 @@ async def download_and_cache_skins(cache_dir=None, threads=40):
     file_map = {}
     for skin in skins:
         skin_uuid = _normalize_asset_id(skin.get("uuid"))
-        base_icon = skin.get("displayIcon") or skin.get("fullRender")
+        base_icon = skin_picture(skin)
 
         if skin_uuid and base_icon:
             base_path = skin_asset_path(skin_uuid, cache_dir)
@@ -475,7 +468,7 @@ async def download_and_cache_skins(cache_dir=None, threads=40):
 
         for chroma in skin.get("chromas", []):
             chroma_uuid = _normalize_asset_id(chroma.get("uuid"))
-            icon = chroma.get("displayIcon") or chroma.get("fullRender")
+            icon = skin_picture(skin, chroma)
             if chroma_uuid and icon:
                 chroma_path = skin_asset_path(chroma_uuid, cache_dir)
                 file_map[chroma_uuid] = chroma_path

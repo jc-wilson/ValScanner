@@ -1,5 +1,6 @@
 """Seed writable caches from the executable without replacing valid user caches."""
 
+import hashlib
 import json
 from io import BytesIO
 import os
@@ -12,7 +13,39 @@ from PIL import Image
 import requests
 
 
+# Pictures the skin site has served for skins they don't belong to, by size and MD5.
+_WRONG_PICTURES = {
+    14515: "4fd6bfe6c9fc947feae5532390e80c09",  # the X shown for most default skins
+    103574: "1f5263fbef8631e56ee2babc9a968639",  # one team's Classic, served for all the VCT 26 ones
+}
+
+
+def wrong_picture(path):
+    """True for a saved picture that has to be fetched again."""
+    try:
+        expected = _WRONG_PICTURES.get(os.path.getsize(path))
+        return bool(expected) and hashlib.md5(Path(path).read_bytes()).hexdigest() == expected
+    except OSError:
+        return False
+
+
+def skin_picture(skin, chroma=None):
+    """Best picture of a skin, or of one of its colours.
+
+    The site's icons are an X for most default skins and wrong for some others, but
+    the full render is always the right gun. "Random Favorite" has a proper icon only.
+    """
+    base = (skin.get("chromas") or [{}])[0]
+    chroma = chroma or base
+    if skin.get("displayName") == "Random Favorite Skin" and skin.get("displayIcon"):
+        return skin["displayIcon"]
+    return (chroma.get("fullRender") or chroma.get("displayIcon") or base.get("fullRender")
+            or skin.get("displayIcon") or "")
+
+
 def valid_image(path):
+    if wrong_picture(path):
+        return False
     try:
         with Image.open(path) as image:
             image.verify()

@@ -55,12 +55,22 @@ class SkinPictureTests(unittest.TestCase):
         def skin(name, icon, chroma_icon, render):
             return {"uuid": name, "displayName": name, "displayIcon": icon, "levels": [{"uuid": name + "-level"}],
                     "chromas": [{"uuid": name + "-chroma", "displayIcon": chroma_icon, "fullRender": render}]}
-        data = {"data": [skin("Standard Bulldog", "x.png", "x.png", "gun.png"), skin("Nitro Odin", None, None, "odin.png")]}
+        data = {"data": [skin("Standard Bulldog", "x.png", "x.png", "gun.png"), skin("Nitro Odin", None, None, "odin.png"),
+                         skin("VCT26 x FNC Classic", "team.png", "wrong.png", "team.png")]}
         assets.clear_caches()
         with patch("backend.assets._load_json", return_value=data):
-            for name, picture in (("Standard Bulldog", "gun.png"), ("Nitro Odin", "odin.png")):
+            for name, picture in (("Standard Bulldog", "gun.png"), ("Nitro Odin", "odin.png"), ("VCT26 x FNC Classic", "team.png")):
                 for part in ("-level", "-chroma"):
                     self.assertEqual(assets.skin_icon(name + part), picture)
+
+    def test_a_saved_x_picture_is_not_used(self):
+        data = {"data": [{"uuid": "v", "displayName": "Standard Vandal", "chromas": [{"uuid": "c", "fullRender": "gun.png"}]}]}
+        assets.clear_caches()
+        with patch("backend.assets._load_json", return_value=data), patch("backend.assets._file_url", return_value="file:///x.png"):
+            with patch("backend.assets.wrong_picture", return_value=True):
+                self.assertEqual(assets.skin_icon("v"), "gun.png")
+            with patch("backend.assets.wrong_picture", return_value=False):
+                self.assertEqual(assets.skin_icon("v"), "file:///x.png")
 
 
 class PlayerCardTests(unittest.TestCase):

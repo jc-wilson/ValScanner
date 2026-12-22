@@ -38,6 +38,14 @@ _MODES = ["Competitive", "Unrated", "Swiftplay"]
 _SERVERS = ["London", "Frankfurt", "Paris", "Stockholm"]
 
 
+# Weapon -> level UUID of its default skin, for the ones worth showing in a demo.
+_DEFAULT_SKINS = {
+    "Vandal": "1ab72e66-4da3-33a0-164f-908113e075a4", "Phantom": "871e73ed-452d-eb5a-3d6b-1d87060f35ce",
+    "Bucky": "2f5078c7-4381-492d-cc00-9f96966ba1ec", "Judge": "6942d8d1-4370-a144-2140-22a6d2be2697",
+    "Ares": "0f5f60f4-4c94-e4b2-ceab-e2b4e8b41784", "Odin": "d91fb318-4e40-b4c9-8c0b-bb9da28bac55",
+    "Stinger": "471fc2a5-47a7-5b12-2895-0899117d2f57", "Ghost": "0a7e786c-444e-6a80-8bda-e2b714d68332",
+    "Marshal": "f0389390-49eb-a43e-27fa-fc9f9f8aa9de", "Knife": "854938f3-4532-b300-d9a2-379d987d7469",
+}
 _CARDS = [
     "30b64514-440d-1261-f863-6bbb180263f9", "cb8ccea5-4f40-625f-e237-d3b1415e99d7", "d3018fbe-45cd-786a-dd6c-bcaf429f7096",
     "a0ba816f-40d1-2108-b865-44b3b319a46c", "9fb348bc-41a0-91ad-8a3e-818035c4e561", "bb6ae873-43ec-efb4-3ea6-93ac00a82d4e",
@@ -89,6 +97,11 @@ def _random_loadout(rng, skins_by_weapon):
     for weapon in WEAPON_ORDER:
         options = skins_by_weapon.get(weapon) or []
         loadout[weapon] = [rng.choice(options) if options else None, None]
+    # Plenty of people run default skins. Its own generator, so a seeded lobby stays the same.
+    defaults = random.Random(repr(loadout))
+    for weapon, level in _DEFAULT_SKINS.items():
+        if defaults.random() < 0.3:
+            loadout[weapon][0] = level
     return loadout
 
 

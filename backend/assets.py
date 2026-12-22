@@ -11,6 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from core.app_state import get_external_path
+from core.resource_cache import skin_picture, wrong_picture
 
 _MEDIA = "https://media.valorant-api.com"
 
@@ -150,21 +151,14 @@ def _skin_index():
     index = {}
     for skin in (_load_json(os.path.join("core", "skin_uuids.json")) or {}).get("data", []):
         skin_uuid = _norm(skin.get("uuid"))
-        base = (skin.get("chromas") or [{}])[0]
-        skin_icon = (skin.get("displayIcon") or skin.get("fullRender")
-                     or base.get("displayIcon") or base.get("fullRender") or "")
+        skin_icon = skin_picture(skin)
         name = skin.get("displayName") or ""
-        if name == "Standard Bulldog":  # its icons are an X placeholder; the render is the real gun
-            skin_icon = base.get("fullRender") or skin_icon
         if skin_uuid:
             index[skin_uuid] = (name, skin_icon, skin_uuid)
         for chroma in skin.get("chromas", []) or []:
             chroma_uuid = _norm(chroma.get("uuid"))
             if chroma_uuid:
-                chroma_icon = chroma.get("displayIcon") or chroma.get("fullRender") or skin_icon
-                if name in ("Standard Warden", "Standard Bulldog") and skin_icon:
-                    chroma_icon = skin_icon
-                index[chroma_uuid] = (chroma.get("displayName") or name, chroma_icon, skin_uuid)
+                index[chroma_uuid] = (chroma.get("displayName") or name, skin_picture(skin, chroma), skin_uuid)
         for level in skin.get("levels", []) or []:
             level_uuid = _norm(level.get("uuid"))
             if level_uuid and level_uuid not in index:
@@ -187,8 +181,9 @@ def skin_icon(asset_id):
     asset_id = _norm(asset_id)
     if not asset_id:
         return ""
-    local = _file_url(get_external_path(os.path.join("assets", "skins", f"{asset_id}.png")))
-    if local:
+    path = get_external_path(os.path.join("assets", "skins", f"{asset_id}.png"))
+    local = _file_url(path)
+    if local and not wrong_picture(path):
         return local
     return (_skin_index().get(asset_id) or ("", "", ""))[1]
 
