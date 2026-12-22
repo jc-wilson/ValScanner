@@ -56,7 +56,8 @@ def prepare_build():
     assets = stage / 'assets'
     assets.mkdir()
     for source in (ROOT / 'assets').iterdir():
-        if source.is_file() and not source.name.lower().startswith('logo'):
+        # logoone.png is only shown inside the app. The exe, taskbar and tray use the generated icon.
+        if source.is_file() and (source.name == 'logoone.png' or not source.name.lower().startswith('logo')):
             shutil.copy2(source, assets / source.name)
     for folder in ('fonts', 'agents', 'ranks'):
         shutil.copytree(ROOT / 'assets' / folder, assets / folder)

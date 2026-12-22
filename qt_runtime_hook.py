@@ -30,6 +30,7 @@ if "--verify-build" in sys.argv:
         app = QGuiApplication([])
         app.setApplicationName(APP_NAME)
         assert not QIcon(str(Path(sys._MEIPASS) / APP_ICON_PATH)).isNull(), "Bundled icon missing"
+        assert not QIcon(str(Path(sys._MEIPASS) / "assets" / "logoone.png")).isNull(), "In-app logo missing"
         for name in ("Random", "Duelist", "Initiator", "Controller", "Sentinel"):
             icon_path = Path(sys._MEIPASS) / "assets" / "agents" / f"{name}.png"
             assert not QIcon(str(icon_path)).isNull(), f"Bundled agent option icon missing: {name}"

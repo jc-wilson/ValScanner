@@ -93,7 +93,9 @@ class BuildResourceTests(unittest.TestCase):
     def test_bundled_role_and_random_icons_load_without_external_caches(self):
         for name in OPTIONS:
             self.assertTrue((self.stage / 'assets' / 'agents' / f'{name}.png').is_file())
-        self.assertFalse(list((self.stage / 'assets').glob('logo*')))
+        # The real logo is only for inside the app; the exe, taskbar and tray use the generated icon.
+        self.assertEqual([path.name for path in (self.stage / 'assets').glob('logo*')], ['logoone.png'])
+        self.assertNotEqual((self.stage / 'assets' / 'app.png').read_bytes(), (ROOT / 'assets' / 'logoone.png').read_bytes())
         self.run_ui('icons')
 
 

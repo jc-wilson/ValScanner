@@ -235,7 +235,7 @@ def main():
         return 1
     root = engine.rootObjects()[0]
     root.setProperty("title", f"{APP_NAME} (Demo)" if args.demo else APP_NAME)
-    root.setProperty("logoSource", file_url(APP_ICON_PATH) or file_url(os.path.join("assets", "logoone.png")))
+    root.setProperty("logoSource", file_url(os.path.join("assets", "logoone.png")))
 
     app.setQuitOnLastWindowClosed(False)
     controller.start()
