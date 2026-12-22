@@ -25,12 +25,13 @@ function Invoke-Checked([string]$Program, [string[]]$CommandArguments) {
     & $Program @CommandArguments >> $logPath 2>&1
     $commandResult = $LASTEXITCODE
     $ErrorActionPreference = $oldPreference
+    if ($commandResult -eq 73) { throw 'Your app is still open. Close it (check the icons next to the Windows clock too), then run the build again.' }
     if ($commandResult -ne 0) { throw "A build step failed (exit $commandResult). See $logPath" }
 }
 
 try {
     if (-not [Environment]::Is64BitOperatingSystem) { throw 'This build needs 64-bit Windows 10 or 11.' }
-    foreach ($file in @('build.py', 'requirements-build.txt', 'qt_runtime_hook.py', 'frontend\QApplication.py')) {
+    foreach ($file in @('build.py', 'requirements-build.txt', 'qt_runtime_hook.py', 'frontend\QApplication.py', 'main_quick.py', 'ui\Main.qml')) {
         if (-not (Test-Path -LiteralPath (Join-Path $projectRoot $file))) {
             throw 'Extract the entire downloaded ZIP first, then run build_exe.bat from the extracted folder.'
         }

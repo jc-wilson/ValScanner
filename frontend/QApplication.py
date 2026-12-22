@@ -48,7 +48,8 @@ from core.map_instalock_agent import map_instalock_agent
 from core.valorant_uuid import UUIDHandler
 from core.local_api import LockfileHandler
 from core.owned_agents import OwnedAgents
-from core.agent_selection import SELECTION_TOKENS, normalize_random_selections, random_agent_pool
+from core.agent_selection import AGENT_NAMES, SELECTION_TOKENS, normalize_random_selections, random_agent_pool
+from core.demo_data import load_demo_match as load_demo_match_data, save_demo_snapshot
 from core.owned_skins import OwnedSkins
 from core.player_loadout import PlayerLoadout
 from core.weapons import WEAPON_ORDER, PRESET_WEAPON_ORDER, preset_to_weapon_skins
@@ -68,6 +69,7 @@ from core.player_icons import (
     normalize_player_icon_rules,
 )
 from core.valorant_api_cache import refresh_valorant_api_jsons
+from core.paths import import_old_settings, resource_path
 from core.resource_cache import seed_runtime_resources
 from core.asset_loader import (
     ensure_skin_asset_files,
@@ -76,7 +78,11 @@ from core.asset_loader import (
     load_buddy_pixmap,
 )
 
-CURRENT_VERSION = "1.12.3"
+CURRENT_VERSION = "2.0"
+# --demo: never touch Riot Client; fill the UI with mock match data.
+# --capture: during a real match, save the lobby to dev/demo_match.json for --demo.
+DEMO_MODE = "--demo" in sys.argv
+CAPTURE_MODE = "--capture" in sys.argv
 UPDATE_CHECK_URL = "https://ValScanner.com/version.json"
 WEBSITE_URL = "https://ValScanner.com/"
 CLOSE_ICON_NAME = "fa6s.xmark"
@@ -657,18 +663,6 @@ def apply_popup_shadow(widget):
     effect.setBlurRadius(profile.get("popup_shadow_blur", 50))
     effect.setOffset(0, profile.get("popup_shadow_offset_y", 12))
     effect.setColor(QColor(0, 0, 0, int(profile.get("popup_shadow_alpha", 180))))
-
-
-def resource_path(relative_path):
-    if getattr(sys, 'frozen', False):
-        base_path = os.path.dirname(sys.executable)
-    else:
-        base_path = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    external_path = os.path.join(base_path, relative_path)
-    if os.path.exists(external_path) or not getattr(sys, "frozen", False):
-        return external_path
-    bundled_path = os.path.join(sys._MEIPASS, relative_path)
-    return bundled_path if os.path.exists(bundled_path) else external_path
 
 
 def application_icon():
@@ -3373,7 +3367,7 @@ class ValorantStatsWindow(QMainWindow):
         else:
             print("Failed to load custom font, falling back to default.")
 
-        self.setWindowTitle(f"{APP_NAME}")
+        self.setWindowTitle(f"{APP_NAME} (Demo)" if DEMO_MODE else f"{APP_NAME}")
         self.setMinimumSize(1500, 860)
         self.setWindowIcon(application_icon())
 
@@ -3937,6 +3931,11 @@ class ValorantStatsWindow(QMainWindow):
 
     async def bootstrap_startup(self):
         try:
+            if DEMO_MODE:
+                self.show_loading_window()
+                self.set_party_detection_enabled(True)
+                await self.refresh_data()
+                return
             started = await self.startup_coordinator.initialize()
             if not started and self.startup_coordinator.restart_required:
                 await self.prompt_restart_for_party_detection()
@@ -4011,6 +4010,9 @@ class ValorantStatsWindow(QMainWindow):
         asyncio.create_task(self.request_close())
 
     async def request_close(self):
+        if DEMO_MODE:
+            await self.finalize_shutdown()
+            return
         shutdown_result = await self.startup_coordinator.shutdown_for_app_exit(allow_background=True)
         if shutdown_result.get("background_helper"):
             self.enter_background_helper_mode(shutdown_result.get("running_processes", []))
@@ -4140,7 +4142,11 @@ class ValorantStatsWindow(QMainWindow):
         return agent_options
 
     async def init_agents(self):
-        await self.owned_agent_handler.owned_agents_func()
+        if DEMO_MODE:
+            self.owned_agent_handler.all_agents = list(AGENT_NAMES)
+            self.owned_agent_handler.refresh_pools()
+        else:
+            await self.owned_agent_handler.owned_agents_func()
         self.ensure_local_agent_icons(self.owned_agent_handler.combo or self.owned_agent_handler.agents)
 
     def resolve_standard_agent_value(self, agent_name):
@@ -6314,6 +6320,10 @@ class ValorantStatsWindow(QMainWindow):
             asyncio.create_task(self.instalock_agent_async())
 
     async def instalock_agent_async(self):
+        if DEMO_MODE:
+            self.set_status_message(f"Demo mode: would lock {self.agent_select_btn.text()}.")
+            self.lock_agent_button.setEnabled(True)
+            return
         try:
             await self.init_agents()
             current_text = self.agent_select_btn.text()
@@ -6350,6 +6360,10 @@ class ValorantStatsWindow(QMainWindow):
             asyncio.create_task(self._dodge_async())
 
     async def _dodge_async(self):
+        if DEMO_MODE:
+            self.set_status_message("Demo mode: would dodge the match.")
+            self.dodge_button.setEnabled(True)
+            return
         try:
             await self.dodge_game.dodge_func(self.valo_rank.handler)
         finally:
@@ -6371,6 +6385,10 @@ class ValorantStatsWindow(QMainWindow):
             asyncio.create_task(self.run_load_more_matches())
 
     async def run_load_more_matches(self):
+        if DEMO_MODE:
+            self.set_status_message("Demo mode: Load More Games is disabled.")
+            self.load_more_matches_button.setEnabled(True)
+            return
         self.refresh_button.setEnabled(False)
         try:
             await self.valo_rank.load_more_matches()
@@ -6381,6 +6399,10 @@ class ValorantStatsWindow(QMainWindow):
 
     async def refresh_data(self, prematch_id=None, match_id=None, party_id=None, map_instalock=None):
         if not self.refresh_button.isEnabled():
+            return
+
+        if DEMO_MODE:
+            self.load_demo_match()
             return
 
         self.refresh_button.setEnabled(False)
@@ -6404,6 +6426,9 @@ class ValorantStatsWindow(QMainWindow):
                 if self.update_co_play_history_after_live_match():
                     self.persist_agent_lock_state()
             print("? Data fetched. Refreshing table...")
+            if CAPTURE_MODE and len(self.valo_rank.frontend_data or {}) >= 2:
+                snapshot_path = save_demo_snapshot(self.valo_rank.frontend_data, self.valo_rank.gs, self.puuid)
+                print(f"Saved demo snapshot to {snapshot_path}")
             self.safe_load_players(self.valo_rank.frontend_data)
             self.update_metadata()
         except Exception as exc:
@@ -6415,6 +6440,15 @@ class ValorantStatsWindow(QMainWindow):
             )
         finally:
             self.refresh_button.setEnabled(True)
+
+    def load_demo_match(self):
+        frontend_data, gs, self_puuid = load_demo_match_data()
+        self.valo_rank.frontend_data = frontend_data
+        self.valo_rank.gs = gs
+        self.puuid = self_puuid
+        self.set_status_message("Demo mode: showing mock match data. Refresh for a new lobby.")
+        self.safe_load_players(frontend_data)
+        self.update_metadata()
 
     def update_co_play_history_after_live_match(self):
         handler = getattr(self.valo_rank, "handler", None)
@@ -6688,12 +6722,15 @@ def create_activation_server(server_name):
 
 
 async def main():
+    import_old_settings()
     seed_runtime_resources()
     await refresh_valorant_api_jsons()
-    check_for_updates()
+    if not DEMO_MODE:
+        check_for_updates()
 
     window = ValorantStatsWindow([])
-    await window.startup_coordinator.ensure_riot_with_mitm()
+    if not DEMO_MODE:
+        await window.startup_coordinator.ensure_riot_with_mitm()
     await window.bootstrap_startup()
     await window.wait_for_initial_assets()
     window.finish_initial_window_setup()
@@ -6703,7 +6740,8 @@ async def main():
 if __name__ == "__main__":
     from PySide6 import QtCore
 
-    if notify_existing_instance(APP_INSTANCE_KEY):
+    instance_key = f"{APP_INSTANCE_KEY}-demo" if DEMO_MODE else APP_INSTANCE_KEY
+    if notify_existing_instance(instance_key):
         sys.exit(0)
 
     app = QApplication(sys.argv)
@@ -6715,13 +6753,13 @@ if __name__ == "__main__":
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_NAME)
     app.setQuitOnLastWindowClosed(False)
     app.setWindowIcon(application_icon())
-    activation_server = create_activation_server(APP_INSTANCE_KEY)
+    activation_server = create_activation_server(instance_key)
     loop = qasync.QEventLoop(app)
     asyncio.set_event_loop(loop)
 
     window = loop.run_until_complete(main())
     if window is not None:
-        window.attach_activation_server(activation_server, APP_INSTANCE_KEY)
+        window.attach_activation_server(activation_server, instance_key)
         with loop:
             loop.run_forever()
 

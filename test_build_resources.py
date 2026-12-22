@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 import build
+from core.paths import local_name
 
 
 ROOT = Path(__file__).resolve().parent
@@ -26,20 +27,22 @@ def check_ui(stage, phase):
     ui.application_icon()
     installed = stage / 'installed'
     installed.mkdir(exist_ok=True)
+    data = stage / 'local' / local_name()
     extraction = stage / f'extracted-{phase}'
     extraction.mkdir(exist_ok=True)
     # Even a bundled directory must never attract writes of user data.
     (extraction / 'loadouts').mkdir(exist_ok=True)
-    with patch.object(sys, 'frozen', True, create=True), \
+    with patch.dict(os.environ, {'LOCALAPPDATA': str(stage / 'local')}), \
+         patch.object(sys, 'frozen', True, create=True), \
          patch.object(sys, 'executable', str(installed / 'app.exe')), \
          patch.object(sys, '_MEIPASS', str(stage if phase == 'icons' else extraction), create=True):
         if phase == 'icons':
-            (installed / 'assets' / 'agents').mkdir(parents=True, exist_ok=True)
+            (data / 'assets' / 'agents').mkdir(parents=True, exist_ok=True)
             for name in OPTIONS:
                 path = Path(ui.get_agent_asset_path(name))
                 assert path == stage / 'assets' / 'agents' / f'{name}.png'
                 assert not QPixmap(str(path)).isNull(), name
-            assert Path(ui.resource_path('missing-file')) == installed / 'missing-file'
+            assert Path(ui.resource_path('missing-file')) == data / 'missing-file'
             return
 
         class CosmeticNames:
@@ -50,8 +53,8 @@ def check_ui(stage, phase):
                 return 'Test Classic'
 
         popup = ui.LoadoutsPopup({'Skins': {}}, {}, None, None, CosmeticNames())
-        assert Path(popup.loadouts_dir) == installed / 'loadouts'
-        assert Path(ui.get_map_selection_path()) == installed / ui.MAP_AGENT_SELECTION_RELATIVE_PATH
+        assert Path(popup.loadouts_dir) == data / 'loadouts'
+        assert Path(ui.get_map_selection_path()) == data / ui.MAP_AGENT_SELECTION_RELATIVE_PATH
         if phase == 'write':
             popup.selected_skins_list[ui.PRESET_WEAPON_ORDER.index('Classic')] = 'saved-cosmetic'
             popup.preset_name_input.setText('Persistence Check')
@@ -61,8 +64,9 @@ def check_ui(stage, phase):
             assert 'Persistence Check' in {label.text() for label in rows}
             popup.apply_preset('Persistence Check')
             assert popup.skins['Classic'] == 'saved-cosmetic'
-        saved = installed / 'loadouts' / 'Persistence Check.json'
+        saved = data / 'loadouts' / 'Persistence Check.json'
         assert json.loads(saved.read_text())[ui.PRESET_WEAPON_ORDER.index('Classic')] == 'saved-cosmetic'
+        assert not list(installed.iterdir()), 'nothing may be written beside the exe'
         assert not list((extraction / 'loadouts').iterdir())
         popup.close()
         app.processEvents()
@@ -89,7 +93,9 @@ class BuildResourceTests(unittest.TestCase):
     def test_bundled_role_and_random_icons_load_without_external_caches(self):
         for name in OPTIONS:
             self.assertTrue((self.stage / 'assets' / 'agents' / f'{name}.png').is_file())
-        self.assertFalse(list((self.stage / 'assets').glob('logo*')))
+        # The real logo is only for inside the app; the exe, taskbar and tray use the generated icon.
+        self.assertEqual([path.name for path in (self.stage / 'assets').glob('logo*')], ['logoone.png'])
+        self.assertNotEqual((self.stage / 'assets' / 'app.png').read_bytes(), (ROOT / 'assets' / 'logoone.png').read_bytes())
         self.run_ui('icons')
 
 

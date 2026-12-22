@@ -127,6 +127,13 @@ class AppStartupCoordinator:
         if self.party_detection_forced_disabled:
             return await self._keep_party_detection_disabled()
 
+        # Check before closing anything, so a missing client never costs a running game.
+        riot_client_path = self.mitm_service.riot_client_path
+        if not riot_client_path.exists():
+            await self.disable_party_detection_for_session()
+            self.set_status(f"Party detection unavailable: Riot Client not found at {riot_client_path}.")
+            return False
+
         self.set_status("Restarting Riot Client and Valorant for party detection...")
         if not await self._start_party_detection():
             return False

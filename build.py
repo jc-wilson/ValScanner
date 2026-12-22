@@ -1,4 +1,4 @@
-"""Create a Windows executable with a fresh, consistent application identity."""
+"""Create a Windows executable named after this Windows user's settings folder."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -8,7 +8,6 @@ from pathlib import Path
 import re
 import secrets
 import shutil
-import string
 import subprocess
 import sys
 import uuid
@@ -17,18 +16,36 @@ import uuid
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
+from core.paths import local_name
+
+APP_OPEN_EXIT_CODE = 73     # scripts/bootstrap.ps1 explains this one to the user
+
+
+def app_is_open(executable):
+    """Windows refuses to open a running .exe for writing."""
+    try:
+        with open(executable, 'r+b'):
+            return False
+    except FileNotFoundError:
+        return False
+    except PermissionError:
+        return True
+
 
 def prepare_build():
-    alphabet = ''.join(c for c in string.ascii_lowercase if c not in 'vs')
-    name = ''.join(secrets.choice(alphabet) for _ in range(16))
-    stage = ROOT / 'build' / name
+    name = local_name()
+    # The name repeats, so each build still needs a staging folder of its own.
+    stage = ROOT / 'build' / f'{name}-{secrets.token_hex(4)}'
     stage.mkdir(parents=True, exist_ok=False)
-    for folder in ('core', 'frontend'):
+    for folder in ('core', 'frontend', 'backend'):
         target = stage / folder
         target.mkdir()
         for source in (ROOT / folder).iterdir():
             if source.suffix in ('.py', '.json') and source.name != '_build_identity.py':
                 shutil.copy2(source, target / source.name)
+    # The Qt Quick UI: entry point plus QML, qmldir and SVG icons.
+    shutil.copy2(ROOT / 'main_quick.py', stage / 'main_quick.py')
+    shutil.copytree(ROOT / 'ui', stage / 'ui', ignore=shutil.ignore_patterns('*.qmlc', '__pycache__'))
 
     (stage / 'core' / '_build_identity.py').write_text(
         f'APP_NAME = {name!r}\nCONTACT_ID = {str(uuid.uuid4())!r}\n',
@@ -39,7 +56,8 @@ def prepare_build():
     assets = stage / 'assets'
     assets.mkdir()
     for source in (ROOT / 'assets').iterdir():
-        if source.is_file() and not source.name.lower().startswith('logo'):
+        # logoone.png is only shown inside the app. The exe, taskbar and tray use the generated icon.
+        if source.is_file() and (source.name == 'logoone.png' or not source.name.lower().startswith('logo')):
             shutil.copy2(source, assets / source.name)
     for folder in ('fonts', 'agents', 'ranks'):
         shutil.copytree(ROOT / 'assets' / folder, assets / folder)
@@ -130,7 +148,7 @@ def prepare_downloads(stage):
     for path in (stage / 'assets').rglob('*'):
         if path.suffix.lower() == '.png' and not valid_image(path):
             raise RuntimeError(f'Invalid asset: {path.relative_to(stage)}')
-    print(f'Prepared all five metadata files and {len(map_jobs)} map images.', flush=True)
+    print(f'Prepared all metadata files and {len(map_jobs)} map images.', flush=True)
 
 
 def build(name, stage):
@@ -151,14 +169,16 @@ def build(name, stage):
         '--workpath', str(stage / 'pyinstaller'), '--specpath', str(stage),
         '--runtime-hook', 'qt_runtime_hook.py', '--icon', 'app.ico',
         '--version-file', 'version.txt', '--add-data', 'assets;assets',
-        '--add-data', 'core/*.json;core', '--collect-data', 'qtawesome',
+        '--add-data', 'core/*.json;core', '--add-data', 'ui;ui',
         '--hidden-import', 'cryptography.hazmat.primitives.serialization.pkcs12',
         '--hidden-import', 'PySide6.QtNetwork',
+        '--hidden-import', 'PySide6.QtQml', '--hidden-import', 'PySide6.QtQuick',
+        '--hidden-import', 'PySide6.QtQuickControls2', '--hidden-import', 'PySide6.QtSvg',
     ]
     icu = windows / 'System32' / 'icuuc.dll'
     if icu.exists():
         command += ['--add-binary', f'{icu};.']
-    command.append('frontend/QApplication.py')
+    command.append('main_quick.py')
     subprocess.run(command, cwd=stage, env=env, check=True)
     executable = ROOT / 'dist' / f'{name}.exe'
     subprocess.run([str(executable), '--verify-build'], cwd=ROOT / 'dist',
@@ -175,6 +195,9 @@ def main():
     args = parser.parse_args()
     if sys.platform != 'win32':
         parser.error('Build the Windows executable on Windows.')
+    if not args.prepare_only and app_is_open(ROOT / 'dist' / f'{local_name()}.exe'):
+        print('The app is still open, so its file cannot be replaced.', flush=True)
+        sys.exit(APP_OPEN_EXIT_CODE)
     name, stage = prepare_build()
     print(f'Build name: {name}', flush=True)
     if args.prepare_only:

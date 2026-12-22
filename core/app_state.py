@@ -1,9 +1,9 @@
 import json
 import math
 import os
-import sys
 import tempfile
 
+from core.paths import data_path
 from core.presence_mode import DEFAULT_PRESENCE_MODE, normalize_presence_mode
 from core.agent_selection import normalize_random_selections
 
@@ -30,13 +30,7 @@ def get_external_path(relative_path, base_path=None):
     if base_path is not None:
         return os.path.join(os.fspath(base_path), relative_path)
 
-    if getattr(sys, "frozen", False):
-        root_path = os.path.dirname(sys.executable)
-    else:
-        current_dir = os.path.dirname(os.path.abspath(__file__))
-        root_path = os.path.abspath(os.path.join(current_dir, ".."))
-
-    return os.path.join(root_path, relative_path)
+    return data_path(relative_path)
 
 
 def discover_map_asset_uuids(base_path=None):
@@ -72,6 +66,7 @@ def default_app_state(map_uuids=None, base_path=None):
         "auto_lock_enabled": False,
         "instalock_delay_seconds": DEFAULT_INSTALOCK_DELAY_SECONDS,
         "map_lock_enabled": False,
+        "show_loadouts": False,
         "queue_snipe_enabled": False,
         "queue_snipe_selected_friend": None,
         "flagged_players": {},
@@ -234,6 +229,7 @@ def normalize_app_state(state_data, map_uuids=None, base_path=None):
         "auto_lock_enabled": bool(raw_state.get("auto_lock_enabled", False)),
         "instalock_delay_seconds": normalize_instalock_delay(raw_state.get("instalock_delay_seconds", DEFAULT_INSTALOCK_DELAY_SECONDS)),
         "map_lock_enabled": bool(raw_state.get("map_lock_enabled", False)),
+        "show_loadouts": bool(raw_state.get("show_loadouts", False)),
         "queue_snipe_enabled": bool(raw_state.get("queue_snipe_enabled", False)),
         "queue_snipe_selected_friend": normalized_queue_snipe_friend,
         "flagged_players": _normalize_flagged_players(raw_state.get("flagged_players")),

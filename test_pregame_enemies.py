@@ -5,6 +5,7 @@ All Riot requests, account data, and match detection are mocked.
 """
 
 import ast
+import asyncio
 import copy
 import io
 import json
@@ -112,8 +113,6 @@ class MockRiotSession:
 
 class PregameEnemyTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        import asyncio
-
         self.output = io.StringIO()
         self.stdout_patch = redirect_stdout(self.output)
         self.stdout_patch.__enter__()
@@ -163,6 +162,44 @@ class PregameEnemyTests(unittest.IsolatedAsyncioTestCase):
         detection_patch.start()
         self.addCleanup(detection_patch.stop)
         self.rank = ValoRank()
+
+    def count(self, *parts):
+        return sum(all(part in url for part in parts) for _, url, _ in self.session.calls)
+
+    async def test_ranked_players_need_no_extra_request_for_their_level(self):
+        await self.rank.valo_stats(prematch_id=self.match_id)
+        self.assertEqual({player["level"] for player in self.rank.frontend_data.values()}, {55})
+        self.assertEqual(self.count("/match-history/"), 10)
+        self.assertEqual(self.count("/match-history/", "queue=competitive"), 10)
+        self.assertEqual(self.count("/match-details/"), 10)
+
+    async def test_players_without_ranked_games_still_look_up_their_last_match(self):
+        self.session.no_history = {"enemy-1"}
+        real = self.session.request
+
+        def request(method, url, **kwargs):
+            if "/history/enemy-1?" in url and "queue=" not in url:
+                self.session.calls.append((method, url, kwargs))
+                return MockResponse({"Total": 1, "History": [{"MatchID": "history-enemy-1"}]})
+            return real(method, url, **kwargs)
+
+        self.session.request = request
+        await self.rank.valo_stats(prematch_id=self.match_id)
+        self.assertEqual(self.rank.frontend_data["enemy-1"]["level"], 55)
+        self.assertEqual(self.rank.frontend_data["enemy-1"]["kd"], "N/A")
+        self.assertEqual(self.count("/history/enemy-1?"), 2)
+
+    async def test_a_shared_match_downloads_once_and_a_failed_one_is_retried(self):
+        await self.rank.valo_stats(prematch_id=self.match_id)
+        self.rank._match_downloads.clear()
+        self.session.calls.clear()
+        first, second = await asyncio.gather(*(self.rank._match_details(self.session, "history-ally-1") for _ in range(2)))
+        self.assertIs(first, second)
+        self.assertEqual(self.count("/match-details/"), 1)
+        self.session.failed_details = {"ally-2"}
+        self.assertIsNone(await self.rank._match_details(self.session, "history-ally-2"))
+        self.session.failed_details = set()
+        self.assertIsNotNone(await self.rank._match_details(self.session, "history-ally-2"))
 
     def set_loadout_players(self, puuids):
         self.session.loadouts = {"Loadouts": [

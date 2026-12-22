@@ -440,27 +440,33 @@ class XmppMITM:
     async def stop(self) -> None:
         self._shutting_down = True
 
-        if self.server is not None:
-            self.server.close()
-            await self.server.wait_closed()
-            self.server = None
+        server, self.server = self.server, None
+        if server is not None:
+            server.close()
+
+        # Drop live connections before waiting. Server.wait_closed() waits for every
+        # client to leave, so with Riot Client still connected it would never return.
+        writers = [writer for pair in self._socket_writers.values() for writer in pair.values()]
+        active_tasks = [task for tasks in self._socket_tasks.values() for task in tasks.values()]
+        for task in active_tasks:
+            task.cancel()
+        if active_tasks:
+            results = await asyncio.gather(*active_tasks, return_exceptions=True)
+            self._consume_task_results(results)
+        for writer in writers:
+            writer.transport.abort()
+
+        if server is not None:
+            try:
+                await asyncio.wait_for(server.wait_closed(), 2)
+            except TimeoutError:
+                print("[XMPPMitm] a connection did not close in time")
 
         if self._serve_task is not None:
             self._serve_task.cancel()
             results = await asyncio.gather(self._serve_task, return_exceptions=True)
             self._consume_task_results(results)
             self._serve_task = None
-
-        active_tasks = []
-        for tasks in self._socket_tasks.values():
-            active_tasks.extend(tasks.values())
-
-        for task in active_tasks:
-            task.cancel()
-
-        if active_tasks:
-            results = await asyncio.gather(*active_tasks, return_exceptions=True)
-            self._consume_task_results(results)
 
         self._socket_tasks.clear()
         self._socket_writers.clear()

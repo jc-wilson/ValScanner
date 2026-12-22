@@ -1,0 +1,24 @@
+module ValScanner
+singleton Theme 1.0 Theme.qml
+Icon 1.0 Icon.qml
+AppButton 1.0 AppButton.qml
+IconButton 1.0 IconButton.qml
+Toggle 1.0 Toggle.qml
+Card 1.0 Card.qml
+SettingRow 1.0 SettingRow.qml
+Pill 1.0 Pill.qml
+Sidebar 1.0 Sidebar.qml
+PlayerRow 1.0 PlayerRow.qml
+TeamTable 1.0 TeamTable.qml
+PlayerDetail 1.0 PlayerDetail.qml
+LiveMatchPage 1.0 LiveMatchPage.qml
+ModalDialog 1.0 ModalDialog.qml
+ConfirmDialog 1.0 ConfirmDialog.qml
+AgentTile 1.0 AgentTile.qml
+AgentSelectPage 1.0 AgentSelectPage.qml
+DelayField 1.0 DelayField.qml
+LoadoutsPage 1.0 LoadoutsPage.qml
+SettingsPage 1.0 SettingsPage.qml
+FriendPicker 1.0 FriendPicker.qml
+PlayerPage 1.0 PlayerPage.qml
+RankGraph 1.0 RankGraph.qml

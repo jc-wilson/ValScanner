@@ -8,6 +8,7 @@ VS.spec
 core/agent_uuids.json
 core/season_uuids.json
 core/skin_uuids.json
+core/title_uuids.json
 dist/
 assets/skins/
 assets/buddies/
@@ -22,3 +23,4 @@ __pycache__/
 *.pyc
 *.log
 core/_build_identity.py
+dev/
