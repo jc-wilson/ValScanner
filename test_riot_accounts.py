@@ -34,12 +34,13 @@ class AccountStoreTests(unittest.TestCase):
         self.store.switch_to("alt")
         self.assertEqual(self.file.read_bytes(), login("alt", "renewed"))
 
-    def test_an_unknown_account_never_overwrites_a_saved_one(self):
-        self.file.write_bytes(login("stranger"))
-        self.store.switch_to("main")
-        self.assertEqual(self.store.accounts(), {"main": "Main", "alt": "Alt"})
-        self.store.switch_to("alt")
-        self.assertEqual(self.file.read_bytes(), login("alt"))
+    def test_an_unsaved_or_unreadable_login_is_never_thrown_away(self):
+        for unsaved in (login("stranger"), b'- name: "ssid"\n  new_format: "x"\n'):
+            self.file.write_bytes(unsaved)
+            for leave in (lambda: self.store.switch_to("main"), self.store.sign_in_new):
+                with self.assertRaises(SwitchError):
+                    leave()
+                self.assertEqual(self.file.read_bytes(), unsaved)
 
     def test_a_damaged_save_leaves_riot_alone(self):
         for path in self.saved.glob("*.login"):

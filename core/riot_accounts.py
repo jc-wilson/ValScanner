@@ -109,6 +109,8 @@ class AccountStore:
         account = account_id(login)
         if account in self.accounts():
             _replace(self._saved(account), self._encrypt(login))
+        elif account or b"ssid" in login:
+            raise SwitchError("Save the account you're on first, or you'd have to log in to it again.")
 
     def switch_to(self, account):
         if account not in self.accounts():
@@ -124,8 +126,6 @@ class AccountStore:
 
     def sign_in_new(self):
         """Riot opens on its login screen. Moving the file, not signing out, keeps the old login working."""
-        if self.current() and self.current() not in self.accounts():
-            raise SwitchError("Save the account you're on first, or you'd have to log in to it again.")
         self.keep_newest()
         self.login_file.unlink(missing_ok=True)
 
