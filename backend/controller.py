@@ -123,6 +123,7 @@ class AppController(QObject):
     socialChanged = Signal()
     friendsChanged = Signal()
     loadoutChanged = Signal()
+    showLoadoutsChanged = Signal()
     connectionChanged = Signal()
 
     # --- events for QML ------------------------------------------------------
@@ -163,6 +164,7 @@ class AppController(QObject):
         self._map_specific = bool(state.get("map_lock_enabled", False)) and self._auto_lock
         self.valo_rank.instalock_delay_seconds = self._lock_delay
         self._map_agent_selection = dict(state.get("map_agent_selection", {}))
+        self._show_loadouts = bool(state.get("show_loadouts", False))
         self._flagged_players = dict(state.get("flagged_players", {}))
         self._co_play_history = dict(state.get("co_play_history", {"by_user": {}}))
         self._queue_friend = QueueSnipeService.normalize_friend(state.get("queue_snipe_selected_friend"))
@@ -258,6 +260,7 @@ class AppController(QObject):
             "auto_lock_enabled": self._auto_lock,
             "instalock_delay_seconds": self._lock_delay,
             "map_lock_enabled": self._map_specific,
+            "show_loadouts": self._show_loadouts,
             "queue_snipe_enabled": self._queue_snipe and self._queue_friend is not None,
             "queue_snipe_selected_friend": dict(self._queue_friend) if self._queue_friend else None,
             "flagged_players": {str(k): dict(v) if isinstance(v, dict) else v for k, v in self._flagged_players.items()},
@@ -324,6 +327,7 @@ class AppController(QObject):
     friendsLoading = _prop(bool, "_friends_loading", friendsChanged)
     riotConnected = _prop(bool, "_riot_connected", connectionChanged)
 
+    showLoadouts = _prop(bool, "_show_loadouts", showLoadoutsChanged)
     loadoutTiles = _prop("QVariantList", "_loadout_tiles", loadoutChanged)
     presets = _prop("QVariantList", "_presets", loadoutChanged)
     currentPreset = _prop(str, "_current_preset", loadoutChanged)
@@ -961,6 +965,12 @@ class AppController(QObject):
     # ======================================================================
     # Loadouts
     # ======================================================================
+    @Slot(bool)
+    def setShowLoadouts(self, enabled):
+        """Show or hide the Loadouts tab in the sidebar."""
+        self._set("_show_loadouts", bool(enabled), self.showLoadoutsChanged)
+        self._persist()
+
     @Slot()
     def loadLoadouts(self):
         if self._loadout_state != "loading":

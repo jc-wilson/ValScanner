@@ -93,6 +93,11 @@ Item {
             Section {
                 title: "Appearance"
                 PlainRow {
+                    title: "Loadouts tab"
+                    description: "Show Loadouts in the sidebar, for changing your skins and saving presets."
+                    Toggle { checked: backend.showLoadouts; onToggled: backend.setShowLoadouts(checked) }
+                }
+                PlainRow {
                     title: "Theme"
                     description: "Dark"
                     Row {

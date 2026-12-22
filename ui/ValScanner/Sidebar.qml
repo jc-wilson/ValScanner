@@ -58,6 +58,8 @@ Rectangle {
                 required property var modelData
                 required property int index
                 readonly property bool active: root.currentIndex === index
+                // Off unless turned on in Settings. Hidden, not removed, so page numbers stay the same.
+                visible: modelData.label !== "Loadouts" || backend.showLoadouts
                 Layout.fillWidth: true
                 implicitHeight: 44
                 hoverEnabled: true

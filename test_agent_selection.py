@@ -32,6 +32,7 @@ class AgentSelectionTests(unittest.TestCase):
 
     def test_state_roundtrip_and_old_settings(self):
         self.assertFalse(default_app_state([])["custom_random_enabled"])
+        self.assertFalse(default_app_state([])["show_loadouts"])
         with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
             saved = save_app_state({"custom_random_enabled": True,
                 "custom_random_selections": ["Hush", "Duelist", "Hush", {}, "bad"],
@@ -39,6 +40,13 @@ class AgentSelectionTests(unittest.TestCase):
             self.assertEqual(saved["custom_random_selections"], ["Hush", "Duelist"])
             self.assertEqual(load_app_state(map_uuids=[], base_path=directory), saved)
             self.assertEqual(saved["selected_theme"], "amethyst")
+
+    def test_loadouts_tab_choice_is_saved_and_starts_off(self):
+        with tempfile.TemporaryDirectory() as directory:
+            save_app_state({"auto_lock_enabled": True}, map_uuids=[], base_path=directory)
+            self.assertFalse(load_app_state(map_uuids=[], base_path=directory)["show_loadouts"])
+            save_app_state({"show_loadouts": True}, map_uuids=[], base_path=directory)
+            self.assertTrue(load_app_state(map_uuids=[], base_path=directory)["show_loadouts"])
 
     def test_hush_resolves_with_stale_metadata_and_has_real_portrait(self):
         with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
