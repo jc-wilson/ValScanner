@@ -31,6 +31,7 @@ class ValoRank:
         self.rating_changes = {}
         self.rank_history = {}
         self.identities = {}  # Player card and title
+        self._match_downloads = {}  # Match ID -> download shared by everyone who played in it
         self.match_stats = {}
         self.pip = {}  # Duplicate of player_info_pre so that it doesn't get lost when you load into a match
         self.handler = MatchDetectionHandler()
@@ -444,6 +445,7 @@ class ValoRank:
             self.rating_changes = {}
             self.rank_history = {}
             self.identities = {}
+            self._match_downloads = {}
             self.match_stats = {}
             self.pip = {}
             self.start = 5
@@ -633,13 +635,9 @@ class ValoRank:
                     match_id_name = riot_name["History"][0]["MatchID"]
 
                     print(f"session: {session}")
-                    match_stats_name = await self.request_json(
-                        session,
-                        "GET",
-                        f"https://pd.{self.handler.shard}.a.pvp.net/match-details/v1/matches/{match_id_name}",
-                        f"Fallback match details request for {puuid}",
-                        headers=self.handler.match_id_header,
-                    )
+                    match_stats_name = await self._match_details(session, match_id_name, retries=5)
+                    if match_stats_name is None:
+                        raise RuntimeError(f"Fallback match details unavailable for {puuid}")
 
                     ntl = []  # Name Tag Level
                     for player in match_stats_name["players"]:
@@ -684,12 +682,8 @@ class ValoRank:
                 for match in riot_matches["History"]:
                     riot_match_ids.append(match["MatchID"])
 
-                match_urls = []
-                for matchID in riot_match_ids:
-                    match_urls.append(f"https://pd.{self.handler.shard}.a.pvp.net/match-details/v1/matches/{matchID}")
-
                 async def gather_matches():
-                    tasks = [self.fetch(session, match_url, headers=self.modified_header) for match_url in match_urls]
+                    tasks = [self._match_details(session, match_id) for match_id in riot_match_ids]
                     self.match_stats[puuid] = await asyncio.gather(*tasks)
 
                 await gather_matches()
@@ -825,32 +819,11 @@ class ValoRank:
         if self.mmr[puuid]["current_data"]["currenttierpatched"] == "Unrated":
             self.mmr[puuid]["current_data"]["currenttierpatched"] = "Unranked"
 
-        riot_name = await self.request_json(
-            session,
-            "GET",
-            f"https://pd.{self.handler.shard}.a.pvp.net/match-history/v1/history/{puuid}?startIndex={0}&endIndex={1}",
-            "Match history request",
-            headers=self.handler.match_id_header,
-        )
-
-        history = riot_name.get("History") or []
-        if not history:
-            raise RuntimeError("Match history request returned no matches for this player.")
-
-        match_id_name = history[0].get("MatchID")
-        if not match_id_name:
-            raise RuntimeError("Match history response did not include a MatchID.")
-
-        match_stats_name = await self.request_json(
-            session,
-            "GET",
-            f"https://pd.{self.handler.shard}.a.pvp.net/match-details/v1/matches/{match_id_name}",
-            "Match details request",
-            headers=self.handler.match_id_header,
-        )
-
+        # Level and card come from the newest ranked game, which is already here. The live
+        # match can't be used for the level because players can hide it there.
+        newest = self.match_stats[puuid][0]
         ntl = None
-        for player in match_stats_name.get("players", []):
+        for player in newest.get("players", []):
             if player["subject"] == puuid:
                 self._save_identity(puuid, player.get("playerCard"), player.get("playerTitle"), current=False)
                 ntl = {
@@ -909,11 +882,7 @@ class ValoRank:
                 continue
 
             riot_match_ids_new = [match["MatchID"] for match in self.riot_matches_new["History"]]
-            match_urls_new = [f"https://pd.{self.handler.shard}.a.pvp.net/match-details/v1/matches/{mid}" for mid in
-                              riot_match_ids_new]
-
-            tasks = [self.fetch(session, match_url, headers=self.handler.match_id_header) for match_url in
-                     match_urls_new]
+            tasks = [self._match_details(session, match_id) for match_id in riot_match_ids_new]
             new_matches = await asyncio.gather(*tasks)
 
             self.match_stats[puuid].extend(new_matches)
@@ -954,6 +923,22 @@ class ValoRank:
                     print(f"Loadout unavailable for {puuid}: {skins}")
                 else:
                     self.frontend_data[puuid]["skins"] = skins
+
+    async def _match_details(self, session, match_id, retries=3):
+        """One download per match, however many players in the lobby were in it."""
+        download = self._match_downloads.get(match_id)
+        if download is None:
+            url = f"https://pd.{self.handler.shard}.a.pvp.net/match-details/v1/matches/{match_id}"
+            download = asyncio.ensure_future(self.fetch(session, url, headers=self.modified_header, retries=retries))
+            self._match_downloads[match_id] = download
+        match = None
+        try:
+            match = await asyncio.shield(download)
+        finally:
+            # Forget a failed download, so a refresh can try again.
+            if match is None and download.done() and self._match_downloads.get(match_id) is download:
+                del self._match_downloads[match_id]
+        return match
 
     async def fetch(self, session, url, headers=None, retries=3):
         try:
