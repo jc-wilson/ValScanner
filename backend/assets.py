@@ -46,6 +46,11 @@ def clear_caches():
     _title_index.cache_clear()
 
 
+def metadata(name):
+    """The list inside one of the downloaded core/*_uuids.json files."""
+    return (_load_json(os.path.join("core", f"{name}.json")) or {}).get("data") or []
+
+
 # --- agents ---------------------------------------------------------------
 
 @lru_cache(maxsize=None)
@@ -72,6 +77,10 @@ def agent_portrait(name):
     """Large agent art for detail panels (loaded from valorant-api.com)."""
     agent = _agent_index().get(name) or {}
     return agent.get("fullPortrait") or agent.get("displayIcon") or ""
+
+
+def agent_names():
+    return _agent_index().keys()
 
 
 def agent_role(name):
@@ -141,6 +150,11 @@ def map_info(map_identifier):
         "image": local or data.get("listViewIconTall") or "",
         "splash": data.get("listViewIcon") or data.get("splash") or (f"{_MEDIA}/maps/{uuid}/listviewicon.png" if len(uuid) == 36 else ""),
     }
+
+
+def minimap(map_identifier):
+    """Riot's top-down map picture (loaded from valorant-api.com)."""
+    return (_map_index().get(_norm(map_identifier)) or {}).get("displayIcon") or ""
 
 
 # --- skins and buddies ------------------------------------------------------

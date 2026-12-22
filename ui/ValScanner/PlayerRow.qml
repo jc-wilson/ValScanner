@@ -9,6 +9,7 @@ Rectangle {
     required property var table
     property bool selected: false
     signal activated()
+    signal menuRequested()
 
     readonly property var p: modelData
 
@@ -47,6 +48,7 @@ Rectangle {
     }
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
     TapHandler { onTapped: row.activated() }
+    TapHandler { acceptedButtons: Qt.RightButton; onTapped: row.menuRequested() }
 
     component StatText: Text {
         property string band: ""

@@ -9,6 +9,7 @@ Item {
     signal closeRequested()
     signal playerPicked(string puuid)
     signal flagRequested(string puuid, string name)
+    signal deepRequested(string puuid)
 
     readonly property var p: player || ({})
     readonly property bool compact: height < 780
@@ -192,6 +193,7 @@ Item {
                     }
                 }
             }
+            AppButton { compact: true; iconName: "insight"; text: page.width > 1000 ? "Deep Insight" : "Deep"; onClicked: page.deepRequested(page.p.puuid) }
             AppButton { compact: true; iconName: "copy"; text: page.width > 1000 ? "Copy name" : "Copy"; onClicked: backend.copyText(page.p.clipboardName) }
             AppButton { compact: true; iconName: "external"; text: "Tracker"; onClicked: backend.openUrl(page.p.trackerUrl) }
             AppButton { compact: true; iconName: "external"; text: "VTL"; onClicked: backend.openUrl(page.p.vtlUrl) }

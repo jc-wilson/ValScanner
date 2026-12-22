@@ -10,6 +10,7 @@ import json
 import os
 import random
 import ssl
+import time
 import traceback
 
 import aiohttp
@@ -18,7 +19,7 @@ import websockets
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 
-from backend import assets, loadouts
+from backend import assets, deep_view, loadouts
 from backend import rank_graph
 from backend.players import build_row, player_skins, split_teams, starting_side
 from core.agent_selection import AGENT_NAMES, ROLE_AGENTS, SELECTION_TOKENS, normalize_random_selections, random_agent_pool
@@ -33,7 +34,8 @@ from core.app_state import (
     save_app_state,
 )
 from core.co_play_history import apply_live_match_co_play_history
-from core.demo_data import build_demo_friends, build_demo_inventory, load_demo_match, save_demo_snapshot
+from core.deep_insight import Lookups, read_match
+from core.demo_data import build_demo_friends, build_demo_inventory, build_demo_reports, load_demo_match, save_demo_snapshot
 from core.dodge_button import dodge
 from core.http_session import SharedSession
 from core.instalock_agent import instalock_agent
@@ -49,6 +51,7 @@ from core.presence_mode import PRESENCE_MODE_OFFLINE, PRESENCE_MODE_ONLINE, norm
 from core.queue_snipe import QueueSnipeService
 from core.startup_coordinator import AppStartupCoordinator
 from core.valorant_uuid import UUIDHandler
+from core.weapons import WEAPON_IDS
 
 APP_VERSION = "2.0"        # keep the same as CURRENT_VERSION in frontend/QApplication.py, which names the exe's version
 UPDATE_CHECK_URL = "https://ValScanner.com/version.json"
@@ -127,6 +130,7 @@ class AppController(QObject):
     playersChanged = Signal()
     lobbyLoaded = Signal()                     # a new lobby is on screen: play the scan once
     rankHistoryLoaded = Signal(str)            # puuid
+    deepChanged = Signal(str)                  # puuid: Deep Insight started, moved on or finished
     matchInfoChanged = Signal()
     busyChanged = Signal()
     agentStateChanged = Signal()
@@ -160,6 +164,7 @@ class AppController(QObject):
         self.uuid_handler.skin_uuid_function()
         self.uuid_handler.season_uuid_function()
         self._history_loading = set()
+        self._deep = {}                     # puuid -> Deep Insight progress and match summaries
         self.owned_agent_handler = OwnedAgents()
 
         self.map_asset_uuids = discover_map_asset_uuids()
@@ -627,6 +632,10 @@ class AppController(QObject):
         self._ally_players = [row(p) for p in ally]
         self._enemy_players = [row(p) for p in enemy]
         self._ally_title, self._enemy_title = ally_title, enemy_title
+        for puuid in [p for p in self._deep if p not in data]:      # they were in an earlier lobby
+            entry = self._deep.pop(puuid)
+            if self._active(entry["task"]):
+                entry["task"].cancel()
         self._ally_side = starting_side(ally, self._game_mode)
         self._enemy_side = starting_side(enemy, self._game_mode)
         self.matchInfoChanged.emit()
@@ -667,6 +676,83 @@ class AppController(QObject):
         finally:
             self._history_loading.discard(puuid)
             self.rankHistoryLoaded.emit(puuid)
+
+    # --- Deep Insight ---------------------------------------------------------
+    @Slot(str)
+    def startDeep(self, puuid):
+        """Read a player's last 50 ranked matches. Does nothing while that is already happening."""
+        if puuid not in (getattr(self.valo_rank, "frontend_data", None) or {}):
+            return
+        entry = self._deep.get(puuid)
+        if entry and entry["state"] == "loading":
+            return
+        entry = {"state": "loading", "done": 0, "total": 0, "message": "Finding their ranked games...", "matches": [], "task": None}
+        self._deep[puuid] = entry
+        entry["task"] = self._spawn(self._load_deep(puuid, entry))
+        self.deepChanged.emit(puuid)
+
+    async def _load_deep(self, puuid, entry):
+        def progress(done, total):
+            entry["done"], entry["total"] = done, total
+            entry["message"] = f"Read {done} of {total} games"
+            self.deepChanged.emit(puuid)
+
+        lookups = Lookups(assets.metadata("agent_uuids"), assets.metadata("map_uuids"),
+                          {uuid: name for name, uuid in WEAPON_IDS.items()})
+        waiting = self._spawn(self._watch_deep_limit(puuid, entry))
+        try:
+            if self._demo:
+                matches, found = await self._demo_deep(puuid, lookups, progress)
+            else:
+                matches, found = await self.valo_rank.deep_matches(puuid, lookups, on_progress=progress)
+            entry["matches"] = matches
+            if matches:
+                entry["state"] = "ready"
+            elif found:
+                entry.update(state="error", message="None of their games could be downloaded. Try again in a minute.")
+            else:
+                entry.update(state="empty", message="They have no recent ranked games to read.")
+        except (RuntimeError, aiohttp.ClientError, asyncio.TimeoutError) as exc:
+            print(f"Deep Insight failed for {puuid}: {exc}")
+            entry.update(state="error", message="Couldn't get their games from Riot. Try again in a minute.")
+        except Exception:
+            entry.update(state="error", message="Something went wrong while reading their games.")
+            raise
+        finally:
+            waiting.cancel()
+            self.deepChanged.emit(puuid)
+
+    async def _watch_deep_limit(self, puuid, entry):
+        """Say so while Riot is making us wait, instead of looking stuck."""
+        while True:
+            await asyncio.sleep(1)
+            left = round(self.valo_rank.rate_limited_until - time.monotonic())
+            if left > 0:
+                entry["message"] = f"Riot's request limit was reached. Carrying on in {left}s."
+                self.deepChanged.emit(puuid)
+
+    async def _demo_deep(self, puuid, lookups, progress):
+        reports = await asyncio.to_thread(build_demo_reports, self.valo_rank.frontend_data[puuid])
+        matches = []
+        for index, report in enumerate(reports, 1):
+            matches.append(read_match(report, "me", lookups))
+            progress(index, len(reports))
+            await asyncio.sleep(0.02)
+        return matches, len(reports)
+
+    @Slot(str, result="QVariantMap")
+    def deepStatus(self, puuid):
+        entry = self._deep.get(puuid)
+        return {key: entry[key] for key in ("state", "done", "total", "message")} if entry else \
+            {"state": "", "done": 0, "total": 0, "message": ""}
+
+    @Slot(str, result="QVariantMap")
+    def deepReport(self, puuid):
+        """Built when asked for, because the map and agent can change after the games were read."""
+        entry = self._deep.get(puuid)
+        if not entry or entry["state"] != "ready":
+            return {}
+        return deep_view.build(entry["matches"], self.valo_rank.frontend_data.get(puuid), self._map_name)
 
     @Slot()
     def loadMoreGames(self):

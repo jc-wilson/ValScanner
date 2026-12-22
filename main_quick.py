@@ -148,8 +148,26 @@ async def take_screenshots(root, controller, directory):
     root.setProperty("agentMode", "agents")
     root.setProperty("currentPage", 3)
     await shot("05_settings")
+    if players:
+        root.setProperty("currentPage", 4)
+        await shot("11_deep_players")
+        QMetaObject.invokeMethod(root, "openDeep", Q_ARG("QVariant", players[1]["puuid"]))
+        await shot("11b_deep_loading", wait=0.3)
+        while controller.deepStatus(players[1]["puuid"])["state"] == "loading":
+            await asyncio.sleep(0.1)
+        await shot("12_deep_dashboard", wait=1.5)
+        for card in ["insights"] + [c["key"] for c in controller.deepReport(players[1]["puuid"])["cards"]]:
+            root.setProperty("deepSection", card)
+            await shot(f"13_deep_{card}", wait=1.5)
+        root.setProperty("deepSection", "")
+        root.resize(1920, 1000)
+        await shot("12b_deep_dashboard_1080p", wait=1.5)
+        root.showNormal()
+        root.resize(1024, 640)
+        await shot("12c_small_deep_dashboard", wait=1.5)
+        root.resize(1600, 960)
     root.setProperty("currentPage", 0)
-    for dialog in ("restart", "flag"):
+    for dialog in ("restart", "flag", "menu"):
         QMetaObject.invokeMethod(root, "openDialog", Q_ARG("QVariant", dialog))
         await shot(f"06_dialog_{dialog}", wait=0.8)
         QMetaObject.invokeMethod(root, "closeDialogs")

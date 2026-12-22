@@ -1,4 +1,4 @@
-from core import rank_history
+from core import deep_insight, rank_history
 from core.detection import MatchDetectionHandler
 from core.local_api import LockfileHandler
 from core.valorant_uuid import UUIDHandler
@@ -41,6 +41,7 @@ class ValoRank:
         self.gs = []  # Gamemode and Server
         self.skins = {}
         self.done = 0
+        self.rate_limited_until = 0.0  # when Riot last asked us to wait until (time.monotonic)
         self.uuid_handler = UUIDHandler()
         self.uuid_handler.agent_uuid_function()
         self.uuid_handler.season_uuid_function()
@@ -146,6 +147,7 @@ class ValoRank:
                         f"Rate limited for {context}. Waiting {retry_after}s before retry "
                         f"({attempt + 1}/{retries})."
                     )
+                    self.rate_limited_until = time.monotonic() + retry_after
                     if attempt == retries - 1:
                         preview = self._format_response_preview(await resp.text())
                         raise RuntimeError(
@@ -956,6 +958,56 @@ class ValoRank:
 
         self.start += 5
         self.end += 5
+
+    async def deep_matches(self, puuid, lookups, limit=deep_insight.MATCH_LIMIT, on_progress=None):
+        """Summaries of a player's newest ranked matches, for Deep Insight.
+
+        Everything is asked for at once. If that goes over Riot's limit, request_json
+        waits as long as Riot says and carries on. Reports are summarised as they arrive
+        and not kept, because 50 of them would take hundreds of MB of memory.
+        """
+        shard, headers = self.handler.shard, dict(getattr(self, "modified_header", None) or {})
+        if not shard or not headers:
+            raise RuntimeError("Load into a match first.")
+        session = SharedSession.get()
+        match_ids = []
+        while len(match_ids) < limit:
+            start, end = len(match_ids), min(len(match_ids) + deep_insight.HISTORY_PAGE, limit)
+            page = await self.request_json(
+                session,
+                "GET",
+                f"https://pd.{shard}.a.pvp.net/match-history/v1/history/{puuid}?startIndex={start}&endIndex={end}&queue=competitive",
+                f"Deep Insight match history for {puuid}",
+                headers=headers,
+            )
+            new = [m["MatchID"] for m in page.get("History") or [] if m.get("MatchID") and m["MatchID"] not in match_ids]
+            match_ids.extend(new)
+            if not new or len(match_ids) >= (page.get("Total") or 0):
+                break
+
+        done = 0
+
+        async def read(match_id):
+            nonlocal done
+            try:
+                saved = self._match_downloads.get(match_id)     # the lobby already has the newest few
+                match = await asyncio.shield(saved) if saved is not None else None
+                if match is None:
+                    match = await self.fetch(
+                        session, f"https://pd.{shard}.a.pvp.net/match-details/v1/matches/{match_id}", headers=headers)
+                return await asyncio.to_thread(deep_insight.read_match, match, puuid, lookups) if match else None
+            except (AttributeError, KeyError, TypeError, ValueError) as exc:
+                print(f"Skipped match {match_id}: {exc!r}")     # one odd report must not cost the others
+                return None
+            finally:
+                done += 1
+                if on_progress:
+                    on_progress(done, len(match_ids))
+
+        if on_progress:
+            on_progress(0, len(match_ids))
+        summaries = await asyncio.gather(*(read(match_id) for match_id in match_ids))
+        return [summary for summary in summaries if summary], len(match_ids)
 
     async def assign_skins(self, on_update=None):
         if not self.handler.in_match or not self.handler.match_id_header or not self.handler.region or not self.handler.shard:

@@ -18,6 +18,7 @@ ApplicationWindow {
     property alias currentPage: sidebar.currentIndex
     property alias selectedPuuid: livePage.selectedPuuid
     property alias agentMode: agentPage.mode
+    property alias deepSection: deepPage.section
     property string logoSource: ""
     property bool wasMaximized: false
 
@@ -26,9 +27,15 @@ ApplicationWindow {
         else if (state === Window.Windowed) wasMaximized = false
     }
 
+    function openDeep(puuid) {
+        deepPage.openPlayer(puuid)
+        sidebar.currentIndex = 4
+    }
+
     function openDialog(name) {
         if (name === "restart") restartDialog.showFor("Riot Client, VALORANT")
         else if (name === "flag") flagDialog.showFor("demo", "Moss#0001")
+        else if (name === "menu") livePage.showMenu("")
         else if (name === "update") updateDialog.showFor("2.1")
     }
 
@@ -68,6 +75,7 @@ ApplicationWindow {
             logoSource: win.logoSource
             onNavigate: (index) => {
                 if (index === 0 && livePage.fullPlayerPage) livePage.selectedPuuid = ""
+                if (index === 4 && sidebar.currentIndex === 4) deepPage.showPlayers()
                 sidebar.currentIndex = index
             }
         }
@@ -79,10 +87,12 @@ ApplicationWindow {
             LiveMatchPage {
                 id: livePage
                 onFlagRequested: (puuid, name) => flagDialog.showFor(puuid, name)
+                onDeepRequested: (puuid) => win.openDeep(puuid)
             }
             LoadoutsPage {}
             AgentSelectPage { id: agentPage }
             SettingsPage {}
+            DeepPage { id: deepPage }
         }
     }
 

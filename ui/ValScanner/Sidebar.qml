@@ -48,22 +48,23 @@ Rectangle {
 
         Repeater {
             model: [
-                { label: "Live Match", icon: "live" },
-                { label: "Loadouts", icon: "gun" },
-                { label: "Agent Select", icon: "users" },
-                { label: "Settings", icon: "settings" }
+                // page is its place in Main.qml's StackLayout, which doesn't have to match the order here.
+                { label: "Live Match", icon: "live", page: 0 },
+                { label: "Deep Insight", icon: "insight", page: 4 },
+                { label: "Loadouts", icon: "gun", page: 1 },
+                { label: "Agent Select", icon: "users", page: 2 },
+                { label: "Settings", icon: "settings", page: 3 }
             ]
             delegate: AbstractButton {
                 id: navButton
                 required property var modelData
-                required property int index
-                readonly property bool active: root.currentIndex === index
-                // Off unless turned on in Settings. Hidden, not removed, so page numbers stay the same.
+                readonly property bool active: root.currentIndex === modelData.page
+                // Off unless turned on in Settings.
                 visible: modelData.label !== "Loadouts" || backend.showLoadouts
                 Layout.fillWidth: true
                 implicitHeight: 44
                 hoverEnabled: true
-                onClicked: root.navigate(index)
+                onClicked: root.navigate(modelData.page)
                 background: Rectangle {
                     color: navButton.hovered ? Theme.card : "transparent"
                     Rectangle {

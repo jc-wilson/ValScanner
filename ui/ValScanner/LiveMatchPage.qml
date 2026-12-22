@@ -8,6 +8,7 @@ Item {
     // false brings back the old side panel (PlayerDetail.qml).
     property bool fullPlayerPage: true
     signal flagRequested(string puuid, string name)
+    signal deepRequested(string puuid)
 
     readonly property var selectedPlayer: {
         if (!selectedPuuid) return null
@@ -66,6 +67,30 @@ Item {
         onCloseRequested: page.selectedPuuid = ""
         onPlayerPicked: (puuid) => page.selectedPuuid = puuid
         onFlagRequested: (puuid, name) => page.flagRequested(puuid, name)
+        onDeepRequested: (puuid) => page.deepRequested(puuid)
+    }
+
+    function showMenu(puuid) { playerMenu.showFor(puuid) }
+
+    // Right-click a player.
+    Menu {
+        id: playerMenu
+        property string puuid: ""
+        function showFor(id) { puuid = id; popup() }
+        padding: 4
+        background: Rectangle { implicitWidth: 180; radius: Theme.radius; color: Theme.card; border.color: Theme.borderStrong }
+        MenuItem {
+            id: deepItem
+            implicitHeight: 36
+            onTriggered: page.deepRequested(playerMenu.puuid)
+            background: Rectangle { radius: Theme.radius; color: deepItem.highlighted || deepItem.hovered ? Theme.cardHover : "transparent" }
+            contentItem: Row {
+                spacing: 10
+                leftPadding: 6
+                Icon { name: "insight"; color: Theme.accent; size: 16; anchors.verticalCenter: parent.verticalCenter }
+                Text { text: "Deep Insight"; color: Theme.text; font.pixelSize: Theme.fontBody; anchors.verticalCenter: parent.verticalCenter }
+            }
+        }
     }
 
     RowLayout {
@@ -174,6 +199,7 @@ Item {
                         scanHeight: teams.height
                         selectedPuuid: page.selectedPuuid
                         onPlayerClicked: (puuid) => page.selectedPuuid = (page.selectedPuuid === puuid ? "" : puuid)
+                        onPlayerMenuRequested: (puuid) => page.showMenu(puuid)
                     }
                     TeamTable {
                         Layout.fillWidth: true
@@ -188,6 +214,7 @@ Item {
                         scanHeight: teams.height
                         selectedPuuid: page.selectedPuuid
                         onPlayerClicked: (puuid) => page.selectedPuuid = (page.selectedPuuid === puuid ? "" : puuid)
+                        onPlayerMenuRequested: (puuid) => page.showMenu(puuid)
                     }
                 }
             }

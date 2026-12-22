@@ -13,7 +13,7 @@ import random
 
 from core.app_state import get_external_path
 from core.rank_history import IMMORTAL_1, IMMORTAL_POINTS, IRON_1, RANK_NAMES, points
-from core.weapons import WEAPON_ORDER
+from core.weapons import WEAPON_IDS, WEAPON_ORDER
 
 DEMO_SNAPSHOT_RELATIVE_PATH = os.path.join("dev", "demo_match.json")
 DEMO_SELF_PUUID = "demo-0000-self"
@@ -271,3 +271,78 @@ def build_demo_friends():
         {"display_name": name, "game_name": name.split("#")[0], "game_tag": name.split("#")[1], "puuid": f"demo-friend-{i}", "pid": ""}
         for i, name in enumerate(names)
     ]
+
+
+def build_demo_reports(player, seed=None, games=None):
+    """Made-up match reports for one demo player, shaped like Riot's, for Deep Insight.
+
+    Each player gets their own habits (gun, pace, favourite spots), so different players
+    give different reports.
+    """
+    rng = random.Random(f"{seed}-{player.get('puuid')}")
+    agents = {a["displayName"]: a["uuid"] for a in (_load_json(os.path.join("core", "agent_uuids.json")) or {}).get("data", [])
+              if a.get("isPlayableCharacter") and a.get("displayName")}
+    maps = [m for m in (_load_json(os.path.join("core", "map_uuids.json")) or {}).get("data", [])
+            if m.get("mapUrl") and m.get("tacticalDescription") and len(m.get("callouts") or []) > 10]
+    if not agents or not maps:
+        return []
+    me, everyone = "me", ["me"] + [f"p{index}" for index in range(1, 10)]
+    skill = rng.uniform(0.8, 1.6)
+    eager, operator = rng.choice([0.5, 1.0, 2.2]), rng.choice([0.0, 0.0, 0.3])
+    pool = rng.sample(sorted(agents), 5) + ([player["agent"]] * 3 if player.get("agent") in agents else [])
+    hour, server = rng.choice([14, 19, 21, 23]), rng.choice(["frankfurt", "london", "paris"])
+    main_gun = rng.choice(["Vandal", "Vandal", "Phantom"])
+    reports, when = [], 1797800000
+    for number in range(games or rng.choice([12, 28, 50, 50])):
+        game_map = rng.choice(maps[:9])
+        spots = [c["location"] for c in game_map["callouts"]]
+        favourites = rng.sample(spots, 4)
+        when -= rng.choice([1, 1, 1, 2, 9]) * 15000
+        day_start = when - when % 86400
+        started = day_start + int((hour + rng.gauss(0, 2.2)) % 24 * 3600)
+        teams = {puuid: "Blue" if index % 2 == 0 else "Red" for index, puuid in enumerate(everyone)}
+        stats = {puuid: {"score": 0, "kills": 0, "deaths": 0, "assists": 0} for puuid in everyone}
+        rounds, wins = [], {"Blue": 0, "Red": 0}
+        while max(wins.values()) < 13:
+            played = len(rounds)
+            attackers = "Blue" if played < 12 else "Red"
+            alive, clock, by_player = list(everyone), rng.uniform(6, 22), {puuid: [] for puuid in everyone}
+            guns = {puuid: "Operator" if puuid == me and rng.random() < operator else main_gun if puuid == me
+                    else rng.choice(["Vandal", "Phantom", "Sheriff", "Spectre", "Ghost", "Operator"]) for puuid in everyone}
+            damage = {puuid: [] for puuid in everyone}
+            while len({teams[p] for p in alive}) == 2:
+                weights = [eager if p == me else 1.0 for p in alive]
+                first = rng.choices(alive, weights)[0]
+                second = rng.choice([p for p in alive if teams[p] != teams[first]])
+                killer, victim = (first, second) if rng.random() < 0.5 else (second, first)
+                if me in (killer, victim) and killer != me and rng.random() > 1 / skill:
+                    killer, victim = victim, killer
+                where = {p: {axis: at + rng.gauss(0, 350) for axis, at in rng.choice(favourites if p == me else spots).items()}
+                         for p in alive}
+                by_player[killer].append({
+                    "roundTime": int(clock * 1000), "killer": killer, "victim": victim, "victimLocation": where[victim],
+                    "assistants": [], "finishingDamage": {"damageType": "Weapon", "damageItem": WEAPON_IDS[guns[killer]]},
+                    "playerLocations": [{"subject": p, "location": spot} for p, spot in where.items() if p != victim]})
+                head = rng.random() < 0.3
+                damage[killer].append({"receiver": victim, "damage": rng.randint(120, 160), "legshots": 0,
+                                       "bodyshots": 0 if head else 3, "headshots": 1 if head else 0})
+                stats[killer]["kills"] += 1
+                stats[killer]["score"] += 230
+                stats[victim]["deaths"] += 1
+                alive.remove(victim)
+                clock += rng.uniform(1, 14)
+            winner = teams[alive[0]]
+            wins[winner] += 1
+            rounds.append({
+                "winningTeam": winner, "winningTeamRole": "Attacker" if winner == attackers else "Defender",
+                "playerStats": [{"subject": p, "kills": by_player[p], "damage": damage[p],
+                                 "economy": {"weapon": WEAPON_IDS[guns[p]]}} for p in everyone]})
+        reports.append({
+            "matchInfo": {"matchId": f"demo-{number}", "mapId": game_map["mapUrl"], "gameStartMillis": started * 1000,
+                          "gamePodId": f"aresriot.aws-euc1-prod.eu-gp-{server if rng.random() < 0.8 else 'madrid'}-1"},
+            "players": [{"subject": p, "teamId": teams[p], "partyId": "duo" if p in ("me", "p2") and number % 3 == 0 else p,
+                         "characterId": agents[rng.choice(pool)] if p == me else rng.choice(list(agents.values())),
+                         "stats": stats[p]} for p in everyone],
+            "teams": [{"teamId": team, "won": wins[team] == 13, "roundsWon": wins[team]} for team in wins],
+            "roundResults": rounds})
+    return reports

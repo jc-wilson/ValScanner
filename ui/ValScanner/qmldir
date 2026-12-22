@@ -22,3 +22,5 @@ SettingsPage 1.0 SettingsPage.qml
 FriendPicker 1.0 FriendPicker.qml
 PlayerPage 1.0 PlayerPage.qml
 RankGraph 1.0 RankGraph.qml
+DeepPage 1.0 DeepPage.qml
+DeepBlock 1.0 DeepBlock.qml

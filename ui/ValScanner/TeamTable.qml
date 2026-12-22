@@ -11,6 +11,7 @@ ColumnLayout {
     property color accentColour: Theme.accent
     property string selectedPuuid: ""
     signal playerClicked(string puuid)
+    signal playerMenuRequested(string puuid)
 
     // The lobby scan, run by LiveMatchPage. -1 means it isn't playing.
     property real scanTime: -1
@@ -108,6 +109,7 @@ ColumnLayout {
             table: tableRoot
             selected: modelData.puuid === tableRoot.selectedPuuid
             onActivated: tableRoot.playerClicked(modelData.puuid)
+            onMenuRequested: tableRoot.playerMenuRequested(modelData.puuid)
         }
     }
 
