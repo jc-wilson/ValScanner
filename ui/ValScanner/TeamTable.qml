@@ -12,6 +12,12 @@ ColumnLayout {
     property string selectedPuuid: ""
     signal playerClicked(string puuid)
 
+    // The lobby scan, run by LiveMatchPage. -1 means it isn't playing.
+    property real scanTime: -1
+    property real scanDelay: 0
+    property real scanSweep: 1
+    property real scanHeight: 1
+
     readonly property int rankWidth: 170
     readonly property int peakWidth: 140
     readonly property int recentWidth: 108

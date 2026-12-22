@@ -19,6 +19,7 @@ QtObject {
     readonly property color accent: "#efb372"
     readonly property color accentHover: "#ffca93"
     readonly property color accentSoft: "#413020"
+    readonly property color visor: "#378ce7"    // the logo's visor, and the lobby scan
     readonly property color danger: "#ff6976"
     readonly property color dangerSoft: "#3a1720"
     readonly property color success: "#35d39a"

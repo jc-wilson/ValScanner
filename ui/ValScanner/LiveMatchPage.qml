@@ -20,6 +20,38 @@ Item {
     readonly property bool floatDetail: width < 1300
     readonly property bool hasPlayers: backend.allyPlayers.length + backend.enemyPlayers.length > 0
 
+    // The scan: when a new lobby loads, every detail starts as a bar, the beam passes
+    // down both teams and each row resolves. Same timings (ms) as the website.
+    // Rows work out how they look from scanTime alone, so a table that is rebuilt
+    // halfway through carries on, and -1 always means everything is shown.
+    readonly property int scanDelay: 250
+    readonly property int scanSweep: 1212
+    property real scanTime: -1
+    property bool scanWaiting: false
+
+    function startScan() {
+        // Don't play it behind the "Loading ValScanner" screen.
+        scanWaiting = backend.loading
+        if (scanWaiting) return
+        scanTime = 0
+        scanAnimation.restart()
+    }
+
+    Connections {
+        target: backend
+        function onLobbyLoaded() { page.startScan() }
+        function onLoadingChanged() { if (page.scanWaiting && !backend.loading) page.startScan() }
+    }
+    NumberAnimation {
+        id: scanAnimation
+        target: page
+        property: "scanTime"
+        from: 0
+        to: page.scanDelay + page.scanSweep + 340
+        duration: to
+        onFinished: page.scanTime = -1
+    }
+
     Shortcut {
         sequences: ["Escape"]
         enabled: page.visible && page.selectedPlayer !== null
@@ -107,6 +139,19 @@ Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 contentHeight: teams.height
+
+                Rectangle {
+                    readonly property real travelled: (page.scanTime - page.scanDelay) / page.scanSweep
+                    z: 1
+                    visible: travelled >= 0 && opacity > 0
+                    width: teams.width
+                    height: 4
+                    radius: 2
+                    color: Theme.visor
+                    y: teams.height * Math.min(1, travelled)
+                    opacity: travelled <= 1 ? 1 : Math.max(0, 1 - (page.scanTime - page.scanDelay - page.scanSweep) / 38)
+                }
+
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
@@ -123,6 +168,10 @@ Item {
                         side: backend.allySide
                         accentColour: Theme.success
                         players: backend.allyPlayers
+                        scanTime: page.scanTime
+                        scanDelay: page.scanDelay
+                        scanSweep: page.scanSweep
+                        scanHeight: teams.height
                         selectedPuuid: page.selectedPuuid
                         onPlayerClicked: (puuid) => page.selectedPuuid = (page.selectedPuuid === puuid ? "" : puuid)
                     }
@@ -133,6 +182,10 @@ Item {
                         side: backend.enemySide
                         accentColour: Theme.danger
                         players: backend.enemyPlayers
+                        scanTime: page.scanTime
+                        scanDelay: page.scanDelay
+                        scanSweep: page.scanSweep
+                        scanHeight: teams.height
                         selectedPuuid: page.selectedPuuid
                         onPlayerClicked: (puuid) => page.selectedPuuid = (page.selectedPuuid === puuid ? "" : puuid)
                     }

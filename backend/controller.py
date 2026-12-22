@@ -125,6 +125,7 @@ class AppController(QObject):
     statusChanged = Signal()
     loadingChanged = Signal()
     playersChanged = Signal()
+    lobbyLoaded = Signal()                     # a new lobby is on screen: play the scan once
     rankHistoryLoaded = Signal(str)            # puuid
     matchInfoChanged = Signal()
     busyChanged = Signal()
@@ -189,6 +190,7 @@ class AppController(QObject):
         self._ally_side, self._enemy_side = "", ""
         self._game_mode, self._server = "", ""
         self._map_name, self._map_image = "", ""
+        self._scanned_match_id = None       # the lobby the scan last played for
         self._refreshing = False
         self._loading_more = False
         self._locking = False
@@ -563,12 +565,21 @@ class AppController(QObject):
                 print(f"Saved demo snapshot to {path}")
             await self._update_map_from_pregame()
             self._rebuild_players()
+            self._announce_new_lobby()
             self._load_player_icons()
         except Exception as exc:
             print(f"Refresh failed: {exc}")
             self.notice.emit("Refresh failed", f"Couldn't refresh player data.\n\n{exc}")
         finally:
             self._set("_refreshing", False, self.busyChanged)
+
+    def _announce_new_lobby(self):
+        """Once per match. Agent select and the match itself share one ID, so later
+        refreshes of the same lobby don't play the scan again."""
+        match_id = getattr(self.valo_rank, "last_match_id", None)
+        if match_id and self.valo_rank.frontend_data and match_id != self._scanned_match_id:
+            self._scanned_match_id = match_id
+            self.lobbyLoaded.emit()
 
     def _update_co_play_history(self):
         handler = getattr(self.valo_rank, "handler", None)
@@ -604,6 +615,7 @@ class AppController(QObject):
         self._map_name = info["name"] or MAP_DISPLAY_NAMES.get(demo_map, "")
         self._map_image = info["splash"]
         self._rebuild_players()
+        self.lobbyLoaded.emit()     # every demo refresh replays the scan
 
     def _rebuild_players(self):
         data = getattr(self.valo_rank, "frontend_data", None) or {}

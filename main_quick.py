@@ -118,6 +118,10 @@ async def take_screenshots(root, controller, directory):
     players = list(controller.allyPlayers) + list(controller.enemyPlayers)
     root.setProperty("currentPage", 0)
     await shot("01_live_match")
+    for step in range(1, 5):        # the lobby scan, at four points on its way down
+        controller.refresh()
+        await shot(f"01c_scan_{step}", wait=0.4 * step)
+    await asyncio.sleep(2)
     root.resize(1920, 1000)
     await shot("01b_live_match_1080p", wait=1.5)
     root.resize(1600, 960)
